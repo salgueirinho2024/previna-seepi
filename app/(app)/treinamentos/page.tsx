@@ -8,6 +8,7 @@ import {
   trocaStatus,
   treinamentoStatusBadgeClasses,
   treinamentoStatusLabel,
+  treinamentoRealizacaoSemCertificadoSelect,
   type TreinamentoStatus,
 } from "@/lib/utils";
 import { RealizacaoDeleteButton } from "@/components/RealizacaoDeleteButton";
@@ -26,16 +27,15 @@ export default async function TreinamentosPage() {
           include: { treinamentosObrigatorios: { include: { treinamento: true } } },
         },
         treinamentoRealizacoes: {
+          select: treinamentoRealizacaoSemCertificadoSelect,
           orderBy: { realizadoEm: "desc" },
-          omit: { certificadoDados: true },
         },
       },
       orderBy: { nome: "asc" },
     }),
     prisma.treinamentoRealizacao.findMany({
       where: { empresaId },
-      include: { colaborador: true, treinamento: true },
-      omit: { certificadoDados: true },
+      select: { ...treinamentoRealizacaoSemCertificadoSelect, colaborador: true, treinamento: true },
       orderBy: { realizadoEm: "desc" },
       take: 20,
     }),

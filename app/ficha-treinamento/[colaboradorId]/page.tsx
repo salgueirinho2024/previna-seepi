@@ -1,7 +1,13 @@
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { formatDate, trocaStatus, treinamentoStatusLabel, type TreinamentoStatus } from "@/lib/utils";
+import {
+  formatDate,
+  trocaStatus,
+  treinamentoStatusLabel,
+  treinamentoRealizacaoSemCertificadoSelect,
+  type TreinamentoStatus,
+} from "@/lib/utils";
 import { PrintButton } from "@/components/PrintButton";
 import { Logo } from "@/components/Logo";
 
@@ -16,9 +22,8 @@ export default async function FichaTreinamentoPage({ params }: { params: { colab
         setor: { include: { treinamentosObrigatorios: { include: { treinamento: true } } } },
         empresa: true,
         treinamentoRealizacoes: {
-          include: { treinamento: true },
+          select: { ...treinamentoRealizacaoSemCertificadoSelect, treinamento: true },
           orderBy: { realizadoEm: "asc" },
-          omit: { certificadoDados: true },
         },
       },
     }),

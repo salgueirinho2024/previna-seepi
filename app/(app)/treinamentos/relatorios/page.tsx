@@ -2,7 +2,7 @@ import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, StatCard, EmptyState } from "@/components/ui";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate, formatDateTime, treinamentoRealizacaoSemCertificadoSelect } from "@/lib/utils";
 
 export default async function RelatoriosTreinamentosPage({
   searchParams,
@@ -29,11 +29,11 @@ export default async function RelatoriosTreinamentosPage({
       ...(treinamentoId ? { treinamentoId } : {}),
       ...(setorId ? { colaborador: { setorId } } : {}),
     },
-    include: {
+    select: {
+      ...treinamentoRealizacaoSemCertificadoSelect,
       colaborador: { include: { setor: true, unidade: true } },
       treinamento: true,
     },
-    omit: { certificadoDados: true },
     orderBy: { realizadoEm: "desc" },
   });
 

@@ -1,3 +1,20 @@
+// Campos de TreinamentoRealizacao exceto `certificadoDados` (que é pesado — bytes do
+// arquivo — e não deve ser buscado em listagens). Usado com `select` no Prisma no lugar
+// de `omit` (que exige Prisma 5.16+; `select` funciona em qualquer versão).
+export const treinamentoRealizacaoSemCertificadoSelect = {
+  id: true,
+  realizadoEm: true,
+  validoAte: true,
+  instrutor: true,
+  observacao: true,
+  certificadoTipo: true,
+  certificadoNome: true,
+  createdAt: true,
+  empresaId: true,
+  colaboradorId: true,
+  treinamentoId: true,
+} as const;
+
 export function formatBRL(value: number | string) {
   const n = typeof value === "string" ? Number(value) : value;
   return n.toLocaleString("pt-BR", { style: "currency", currency: "BRL" });

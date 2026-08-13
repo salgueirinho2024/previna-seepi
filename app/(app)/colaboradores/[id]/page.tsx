@@ -3,7 +3,7 @@ import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState } from "@/components/ui";
-import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatDate, formatDateTime, treinamentoRealizacaoSemCertificadoSelect } from "@/lib/utils";
 import { DeleteButton } from "@/components/DeleteButton";
 import { RealizacaoDeleteButton } from "@/components/RealizacaoDeleteButton";
 import { CertificadoUploadForm } from "@/components/CertificadoUploadForm";
@@ -25,9 +25,8 @@ export default async function ColaboradorDetalhePage({
       entregas: { include: { itens: { include: { item: true } } }, orderBy: { entregueEm: "desc" } },
       devolucoes: { include: { item: true }, orderBy: { devolvidoEm: "desc" } },
       treinamentoRealizacoes: {
-        include: { treinamento: true },
+        select: { ...treinamentoRealizacaoSemCertificadoSelect, treinamento: true },
         orderBy: { realizadoEm: "desc" },
-        omit: { certificadoDados: true },
       },
     },
   });
