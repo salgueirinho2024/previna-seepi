@@ -24,7 +24,11 @@ export default async function ColaboradorDetalhePage({
       setor: true,
       entregas: { include: { itens: { include: { item: true } } }, orderBy: { entregueEm: "desc" } },
       devolucoes: { include: { item: true }, orderBy: { devolvidoEm: "desc" } },
-      treinamentoRealizacoes: { include: { treinamento: true }, orderBy: { realizadoEm: "desc" } },
+      treinamentoRealizacoes: {
+        include: { treinamento: true },
+        orderBy: { realizadoEm: "desc" },
+        omit: { certificadoDados: true },
+      },
     },
   });
   if (!colaborador) notFound();
@@ -96,14 +100,14 @@ export default async function ColaboradorDetalhePage({
                       {r.observacao ? ` · ${r.observacao}` : ""}
                     </p>
                     <div className="mt-1.5">
-                      {r.certificadoUrl ? (
+                      {r.certificadoNome ? (
                         <a
-                          href={r.certificadoUrl}
+                          href={`/api/certificados/${r.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 text-xs font-medium text-brand-700 hover:underline dark:text-brand-400"
                         >
-                          📎 {r.certificadoNome ?? "Ver certificado"}
+                          📎 {r.certificadoNome}
                         </a>
                       ) : (
                         <CertificadoUploadForm realizacaoId={r.id} />

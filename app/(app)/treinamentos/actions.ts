@@ -3,7 +3,6 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { put, del } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
@@ -107,10 +106,10 @@ export async function excluirTreinamento(id: string) {
 const TIPOS_CERTIFICADO_ACEITOS = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const TAMANHO_MAXIMO_CERTIFICADO = 10 * 1024 * 1024; // 10MB
 
-/** Envia o arquivo de certificado (se houver) para o Vercel Blob e retorna a URL pública + nome original. */
-async function enviarCertificado(
+/** Lê o arquivo de certificado (se houver) e devolve os bytes prontos para salvar no banco (Neon). */
+async function lerCertificado(
   file: File | null
-): Promise<{ url: string; nome: string } | null | { error: string }> {
+): Promise<{ dados: Buffer; tipo: string; nome: string } | null | { error: string }> {
   if (!file || file.size === 0) return null;
   if (!TIPOS_CERTIFICADO_ACEITOS.includes(file.type)) {
     return { error: "Certificado deve ser um PDF, JPG, PNG ou WEBP." };
@@ -118,9 +117,8 @@ async function enviarCertificado(
   if (file.size > TAMANHO_MAXIMO_CERTIFICADO) {
     return { error: "Certificado muito grande (máximo 10MB)." };
   }
-  const nomeArquivo = `certificados/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
-  const blob = await put(nomeArquivo, file, { access: "public" });
-  return { url: blob.url, nome: file.name };
+  const dados = Buffer.from(await file.arrayBuffer());
+  return { dados, tipo: file.type, nome: file.name };
 }
 
 const realizacaoSchema = z.object({
@@ -162,7 +160,7 @@ export async function registrarRealizacao(
   if (!treinamento) return { error: "Treinamento inválido." };
 
   const certificadoFile = formData.get("certificado");
-  const certificado = await enviarCertificado(certificadoFile instanceof File ? certificadoFile : null);
+  const certificado = await lerCertificado(certificadoFile instanceof File ? certificadoFile : null);
   if (certificado && "error" in certificado) return { error: certificado.error };
 
   const realizadoEm = new Date(parsed.data.realizadoEm);
@@ -179,7 +177,8 @@ export async function registrarRealizacao(
       validoAte,
       instrutor: parsed.data.instrutor,
       observacao: parsed.data.observacao,
-      certificadoUrl: certificado?.url,
+      certificadoDados: certificado?.dados,
+      certificadoTipo: certificado?.tipo,
       certificadoNome: certificado?.nome,
     },
   });
@@ -207,17 +206,17 @@ export async function anexarCertificado(
   if (!(certificadoFile instanceof File) || certificadoFile.size === 0) {
     return { error: "Selecione um arquivo." };
   }
-  const certificado = await enviarCertificado(certificadoFile);
+  const certificado = await lerCertificado(certificadoFile);
   if (!certificado) return { error: "Selecione um arquivo." };
   if ("error" in certificado) return { error: certificado.error };
 
-  if (realizacao.certificadoUrl) {
-    await del(realizacao.certificadoUrl).catch(() => {});
-  }
-
   await prisma.treinamentoRealizacao.update({
     where: { id: realizacaoId },
-    data: { certificadoUrl: certificado.url, certificadoNome: certificado.nome },
+    data: {
+      certificadoDados: certificado.dados,
+      certificadoTipo: certificado.tipo,
+      certificadoNome: certificado.nome,
+    },
   });
 
   revalidatePath(`/colaboradores/${realizacao.colaboradorId}`);
@@ -232,10 +231,6 @@ export async function excluirRealizacao(id: string) {
 
   const realizacao = await prisma.treinamentoRealizacao.findFirst({ where: { id, empresaId } });
   if (!realizacao) return;
-
-  if (realizacao.certificadoUrl) {
-    await del(realizacao.certificadoUrl).catch(() => {});
-  }
 
   await prisma.treinamentoRealizacao.delete({ where: { id } });
 

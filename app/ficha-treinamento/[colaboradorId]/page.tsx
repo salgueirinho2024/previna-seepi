@@ -18,6 +18,7 @@ export default async function FichaTreinamentoPage({ params }: { params: { colab
         treinamentoRealizacoes: {
           include: { treinamento: true },
           orderBy: { realizadoEm: "asc" },
+          omit: { certificadoDados: true },
         },
       },
     }),

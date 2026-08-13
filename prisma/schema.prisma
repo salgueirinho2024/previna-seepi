@@ -270,9 +270,10 @@ model TreinamentoRealizacao {
   validoAte   DateTime?
   instrutor   String?
   observacao  String?
-  // URL do certificado anexado (armazenado no Vercel Blob) e nome original do arquivo
-  certificadoUrl  String?
-  certificadoNome String?
+  // Certificado anexado, armazenado direto no banco (Neon/Postgres) como bytes
+  certificadoDados Bytes?
+  certificadoTipo  String?
+  certificadoNome  String?
   createdAt   DateTime  @default(now())
 
   empresaId String

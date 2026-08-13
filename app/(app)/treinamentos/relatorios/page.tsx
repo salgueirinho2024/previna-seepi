@@ -33,6 +33,7 @@ export default async function RelatoriosTreinamentosPage({
       colaborador: { include: { setor: true, unidade: true } },
       treinamento: true,
     },
+    omit: { certificadoDados: true },
     orderBy: { realizadoEm: "desc" },
   });
 
@@ -127,9 +128,9 @@ export default async function RelatoriosTreinamentosPage({
                     <td className="py-2 pr-3">{r.instrutor ?? "—"}</td>
                     <td className="py-2 pr-3">{r.validoAte ? formatDate(r.validoAte) : "não vence"}</td>
                     <td className="py-2 pr-3">
-                      {r.certificadoUrl ? (
+                      {r.certificadoNome ? (
                         <a
-                          href={r.certificadoUrl}
+                          href={`/api/certificados/${r.id}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="font-medium text-brand-700 hover:underline dark:text-brand-400"

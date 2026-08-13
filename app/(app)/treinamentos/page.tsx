@@ -27,6 +27,7 @@ export default async function TreinamentosPage() {
         },
         treinamentoRealizacoes: {
           orderBy: { realizadoEm: "desc" },
+          omit: { certificadoDados: true },
         },
       },
       orderBy: { nome: "asc" },
@@ -34,6 +35,7 @@ export default async function TreinamentosPage() {
     prisma.treinamentoRealizacao.findMany({
       where: { empresaId },
       include: { colaborador: true, treinamento: true },
+      omit: { certificadoDados: true },
       orderBy: { realizadoEm: "desc" },
       take: 20,
     }),
