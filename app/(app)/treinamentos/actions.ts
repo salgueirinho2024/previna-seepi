@@ -3,6 +3,7 @@
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
+import { put, del } from "@vercel/blob";
 import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
@@ -103,6 +104,25 @@ export async function excluirTreinamento(id: string) {
   redirect("/treinamentos/catalogo");
 }
 
+const TIPOS_CERTIFICADO_ACEITOS = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const TAMANHO_MAXIMO_CERTIFICADO = 10 * 1024 * 1024; // 10MB
+
+/** Envia o arquivo de certificado (se houver) para o Vercel Blob e retorna a URL pública + nome original. */
+async function enviarCertificado(
+  file: File | null
+): Promise<{ url: string; nome: string } | null | { error: string }> {
+  if (!file || file.size === 0) return null;
+  if (!TIPOS_CERTIFICADO_ACEITOS.includes(file.type)) {
+    return { error: "Certificado deve ser um PDF, JPG, PNG ou WEBP." };
+  }
+  if (file.size > TAMANHO_MAXIMO_CERTIFICADO) {
+    return { error: "Certificado muito grande (máximo 10MB)." };
+  }
+  const nomeArquivo = `certificados/${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.\-_]/g, "_")}`;
+  const blob = await put(nomeArquivo, file, { access: "public" });
+  return { url: blob.url, nome: file.name };
+}
+
 const realizacaoSchema = z.object({
   colaboradorId: z.string().min(1, "Selecione um colaborador"),
   treinamentoId: z.string().min(1, "Selecione o treinamento"),
@@ -141,6 +161,10 @@ export async function registrarRealizacao(
   if (!colaborador) return { error: "Colaborador inválido." };
   if (!treinamento) return { error: "Treinamento inválido." };
 
+  const certificadoFile = formData.get("certificado");
+  const certificado = await enviarCertificado(certificadoFile instanceof File ? certificadoFile : null);
+  if (certificado && "error" in certificado) return { error: certificado.error };
+
   const realizadoEm = new Date(parsed.data.realizadoEm);
   const validoAte = treinamento.periodicidadeDias
     ? new Date(realizadoEm.getTime() + treinamento.periodicidadeDias * 86400000)
@@ -155,12 +179,50 @@ export async function registrarRealizacao(
       validoAte,
       instrutor: parsed.data.instrutor,
       observacao: parsed.data.observacao,
+      certificadoUrl: certificado?.url,
+      certificadoNome: certificado?.nome,
     },
   });
 
   revalidatePath("/treinamentos");
   revalidatePath(`/colaboradores/${parsed.data.colaboradorId}`);
   redirect("/treinamentos");
+}
+
+export type CertificadoFormState = { error?: string; success?: boolean };
+
+/** Anexa (ou substitui) o certificado de um registro de treinamento já existente. */
+export async function anexarCertificado(
+  realizacaoId: string,
+  _prev: CertificadoFormState,
+  formData: FormData
+): Promise<CertificadoFormState> {
+  const session = await requireSession();
+  const empresaId = session.user.empresaId;
+
+  const realizacao = await prisma.treinamentoRealizacao.findFirst({ where: { id: realizacaoId, empresaId } });
+  if (!realizacao) return { error: "Registro não encontrado." };
+
+  const certificadoFile = formData.get("certificado");
+  if (!(certificadoFile instanceof File) || certificadoFile.size === 0) {
+    return { error: "Selecione um arquivo." };
+  }
+  const certificado = await enviarCertificado(certificadoFile);
+  if (!certificado) return { error: "Selecione um arquivo." };
+  if ("error" in certificado) return { error: certificado.error };
+
+  if (realizacao.certificadoUrl) {
+    await del(realizacao.certificadoUrl).catch(() => {});
+  }
+
+  await prisma.treinamentoRealizacao.update({
+    where: { id: realizacaoId },
+    data: { certificadoUrl: certificado.url, certificadoNome: certificado.nome },
+  });
+
+  revalidatePath(`/colaboradores/${realizacao.colaboradorId}`);
+  revalidatePath("/treinamentos/relatorios");
+  return { success: true };
 }
 
 /** Exclui um registro de realização lançado por engano. */
@@ -170,6 +232,10 @@ export async function excluirRealizacao(id: string) {
 
   const realizacao = await prisma.treinamentoRealizacao.findFirst({ where: { id, empresaId } });
   if (!realizacao) return;
+
+  if (realizacao.certificadoUrl) {
+    await del(realizacao.certificadoUrl).catch(() => {});
+  }
 
   await prisma.treinamentoRealizacao.delete({ where: { id } });
 

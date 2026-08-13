@@ -18,7 +18,8 @@ export default async function SetoresPage({
     },
     orderBy: { nome: "asc" },
   });
-  const sufixoModulo = searchParams.modulo === "treinamentos" ? "?modulo=treinamentos" : "";
+  const isTreinamentos = searchParams.modulo === "treinamentos";
+  const sufixoModulo = isTreinamentos ? "?modulo=treinamentos" : "";
 
   return (
     <div>
@@ -44,26 +45,31 @@ export default async function SetoresPage({
               <div>
                 <p className="text-sm font-medium text-ink-800">{s.nome}</p>
                 <p className="text-xs text-ink-300">
-                  {s._count.colaboradores} colaborador(es) · {s.itensObrigatorios.length} EPI(s) obrigatório(s) ·{" "}
-                  {s.treinamentosObrigatorios.length} treinamento(s) obrigatório(s)
+                  {s._count.colaboradores} colaborador(es) ·{" "}
+                  {isTreinamentos
+                    ? `${s.treinamentosObrigatorios.length} treinamento(s) obrigatório(s)`
+                    : `${s.itensObrigatorios.length} EPI(s) obrigatório(s)`}
                 </p>
               </div>
               <div className="flex flex-wrap gap-1.5">
-                {s.itensObrigatorios.length === 0 && s.treinamentosObrigatorios.length === 0 ? (
-                  <span className="text-xs text-ink-300">Nenhum EPI ou treinamento obrigatório definido</span>
-                ) : (
-                  <>
-                    {s.itensObrigatorios.map((si) => (
-                      <Badge key={si.id} className="bg-ink-100 text-ink-700 dark:text-ink-800">
-                        {si.item.nome}
-                      </Badge>
-                    ))}
-                    {s.treinamentosObrigatorios.map((st) => (
+                {isTreinamentos ? (
+                  s.treinamentosObrigatorios.length === 0 ? (
+                    <span className="text-xs text-ink-300">Nenhum treinamento obrigatório definido</span>
+                  ) : (
+                    s.treinamentosObrigatorios.map((st) => (
                       <Badge key={st.id} className="bg-brand-100 text-brand-800">
                         🎓 {st.treinamento.nome}
                       </Badge>
-                    ))}
-                  </>
+                    ))
+                  )
+                ) : s.itensObrigatorios.length === 0 ? (
+                  <span className="text-xs text-ink-300">Nenhum EPI obrigatório definido</span>
+                ) : (
+                  s.itensObrigatorios.map((si) => (
+                    <Badge key={si.id} className="bg-ink-100 text-ink-700 dark:text-ink-800">
+                      {si.item.nome}
+                    </Badge>
+                  ))
                 )}
               </div>
             </Link>

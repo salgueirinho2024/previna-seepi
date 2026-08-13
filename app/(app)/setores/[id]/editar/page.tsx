@@ -6,8 +6,15 @@ import { SetorForm } from "@/components/SetorForm";
 import { DeleteButton } from "@/components/DeleteButton";
 import { updateSetor, deleteSetor } from "../../actions";
 
-export default async function EditarSetorPage({ params }: { params: { id: string } }) {
+export default async function EditarSetorPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { modulo?: string };
+}) {
   const session = await requireSession();
+  const modulo = searchParams.modulo === "treinamentos" ? "treinamentos" : "epi";
   const [setor, itens, treinamentos] = await Promise.all([
     prisma.setor.findFirst({
       where: { id: params.id, empresaId: session.user.empresaId },
@@ -41,10 +48,12 @@ export default async function EditarSetorPage({ params }: { params: { id: string
           treinamentoIds: setor.treinamentosObrigatorios.map((t) => t.treinamentoId),
         }}
         submitLabel="Salvar alterações"
+        modulo={modulo}
+        outroModuloHref={modulo === "epi" ? `/setores/${setor.id}/editar?modulo=treinamentos` : `/setores/${setor.id}/editar`}
       />
       <div className="mt-4">
         <DeleteButton
-          action={deleteSetor.bind(null, setor.id)}
+          action={deleteSetor.bind(null, setor.id, modulo)}
           confirmText="Excluir este setor? Colaboradores vinculados ficarão sem setor."
         />
       </div>

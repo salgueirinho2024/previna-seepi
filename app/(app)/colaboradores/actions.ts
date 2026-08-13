@@ -28,6 +28,10 @@ function parseForm(formData: FormData) {
   });
 }
 
+function sufixoModulo(formData: FormData) {
+  return formData.get("modulo") === "treinamentos" ? "?modulo=treinamentos" : "";
+}
+
 export async function createColaborador(
   _prev: ColaboradorFormState,
   formData: FormData
@@ -41,7 +45,7 @@ export async function createColaborador(
   });
 
   revalidatePath("/colaboradores");
-  redirect("/colaboradores");
+  redirect(`/colaboradores${sufixoModulo(formData)}`);
 }
 
 export async function updateColaborador(
@@ -60,15 +64,15 @@ export async function updateColaborador(
 
   revalidatePath("/colaboradores");
   revalidatePath(`/colaboradores/${id}`);
-  redirect(`/colaboradores/${id}`);
+  redirect(`/colaboradores/${id}${sufixoModulo(formData)}`);
 }
 
-export async function deleteColaborador(id: string) {
+export async function deleteColaborador(id: string, modulo?: string) {
   "use server";
   const session = await requireSession();
   await prisma.colaborador.deleteMany({
     where: { id, empresaId: session.user.empresaId },
   });
   revalidatePath("/colaboradores");
-  redirect("/colaboradores");
+  redirect(`/colaboradores${modulo === "treinamentos" ? "?modulo=treinamentos" : ""}`);
 }

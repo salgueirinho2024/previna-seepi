@@ -22,6 +22,10 @@ function parseForm(formData: FormData) {
   });
 }
 
+function sufixoModulo(formData: FormData) {
+  return formData.get("modulo") === "treinamentos" ? "?modulo=treinamentos" : "";
+}
+
 export async function createSetor(_prev: SetorFormState, formData: FormData): Promise<SetorFormState> {
   const session = await requireSession();
   const parsed = parseForm(formData);
@@ -42,9 +46,16 @@ export async function createSetor(_prev: SetorFormState, formData: FormData): Pr
 
   revalidatePath("/setores");
   revalidatePath("/treinamentos");
-  redirect("/setores");
+  redirect(`/setores${sufixoModulo(formData)}`);
 }
 
+/**
+ * Atualiza um setor. Importante: como as telas de EPI e Treinamentos mostram
+ * apenas a metade do formulário referente ao módulo em que o usuário está
+ * (campo hidden "modulo"), aqui só mexemos na tabela correspondente a esse
+ * módulo — assim editar os EPIs obrigatórios pela tela de EPI nunca apaga os
+ * treinamentos obrigatórios já configurados pela tela de Treinamentos, e vice-versa.
+ */
 export async function updateSetor(
   id: string,
   _prev: SetorFormState,
@@ -57,28 +68,38 @@ export async function updateSetor(
   const setor = await prisma.setor.findFirst({ where: { id, empresaId: session.user.empresaId } });
   if (!setor) return { error: "Setor não encontrado." };
 
-  await prisma.$transaction([
-    prisma.setor.update({ where: { id }, data: { nome: parsed.data.nome } }),
-    prisma.setorItemEPI.deleteMany({ where: { setorId: id } }),
-    prisma.setorItemEPI.createMany({
-      data: parsed.data.itemIds.map((itemId) => ({ setorId: id, itemId })),
-    }),
-    prisma.setorTreinamento.deleteMany({ where: { setorId: id } }),
-    prisma.setorTreinamento.createMany({
-      data: parsed.data.treinamentoIds.map((treinamentoId) => ({ setorId: id, treinamentoId })),
-    }),
-  ]);
+  const modulo = formData.get("modulo") === "treinamentos" ? "treinamentos" : "epi";
+
+  const atualizarNome = prisma.setor.update({ where: { id }, data: { nome: parsed.data.nome } });
+
+  if (modulo === "treinamentos") {
+    await prisma.$transaction([
+      atualizarNome,
+      prisma.setorTreinamento.deleteMany({ where: { setorId: id } }),
+      prisma.setorTreinamento.createMany({
+        data: parsed.data.treinamentoIds.map((treinamentoId) => ({ setorId: id, treinamentoId })),
+      }),
+    ]);
+  } else {
+    await prisma.$transaction([
+      atualizarNome,
+      prisma.setorItemEPI.deleteMany({ where: { setorId: id } }),
+      prisma.setorItemEPI.createMany({
+        data: parsed.data.itemIds.map((itemId) => ({ setorId: id, itemId })),
+      }),
+    ]);
+  }
 
   revalidatePath("/setores");
   revalidatePath("/treinamentos");
-  redirect("/setores");
+  redirect(`/setores${sufixoModulo(formData)}`);
 }
 
-export async function deleteSetor(id: string) {
+export async function deleteSetor(id: string, modulo?: string) {
   "use server";
   const session = await requireSession();
   await prisma.setor.deleteMany({ where: { id, empresaId: session.user.empresaId } });
   revalidatePath("/setores");
   revalidatePath("/treinamentos");
-  redirect("/setores");
+  redirect(`/setores${modulo === "treinamentos" ? "?modulo=treinamentos" : ""}`);
 }

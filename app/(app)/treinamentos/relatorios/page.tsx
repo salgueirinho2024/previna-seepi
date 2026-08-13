@@ -114,6 +114,7 @@ export default async function RelatoriosTreinamentosPage({
                   <th className="py-2 pr-3">Treinamento</th>
                   <th className="py-2 pr-3">Instrutor</th>
                   <th className="py-2 pr-3">Válido até</th>
+                  <th className="py-2 pr-3">Certificado</th>
                 </tr>
               </thead>
               <tbody>
@@ -125,6 +126,20 @@ export default async function RelatoriosTreinamentosPage({
                     <td className="py-2 pr-3">{r.treinamento.nome}</td>
                     <td className="py-2 pr-3">{r.instrutor ?? "—"}</td>
                     <td className="py-2 pr-3">{r.validoAte ? formatDate(r.validoAte) : "não vence"}</td>
+                    <td className="py-2 pr-3">
+                      {r.certificadoUrl ? (
+                        <a
+                          href={r.certificadoUrl}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-brand-700 hover:underline dark:text-brand-400"
+                        >
+                          📎 Ver
+                        </a>
+                      ) : (
+                        <span className="text-ink-300">—</span>
+                      )}
+                    </td>
                   </tr>
                 ))}
               </tbody>

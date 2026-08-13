@@ -196,7 +196,7 @@ export default async function TreinamentosPage() {
           {linhasOrdenadas.map((l) => (
             <Link
               key={`${l.colaboradorId}-${l.treinamentoId}`}
-              href={`/colaboradores/${l.colaboradorId}`}
+              href={`/colaboradores/${l.colaboradorId}?modulo=treinamentos`}
               className="flex flex-col gap-2 px-5 py-4 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
@@ -226,7 +226,7 @@ export default async function TreinamentosPage() {
               key={r.id}
               className="flex flex-col gap-1 px-5 py-2 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
             >
-              <Link href={`/colaboradores/${r.colaboradorId}`} className="min-w-0 flex-1 py-2">
+              <Link href={`/colaboradores/${r.colaboradorId}?modulo=treinamentos`} className="min-w-0 flex-1 py-2">
                 <p className="truncate text-sm font-medium text-ink-800">
                   {r.treinamento.nome} · {r.colaborador.nome}
                 </p>

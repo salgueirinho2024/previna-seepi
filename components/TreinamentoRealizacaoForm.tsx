@@ -61,7 +61,7 @@ export function TreinamentoRealizacaoForm({
   }, [busca, colaboradores, colaboradorSelecionado]);
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className="space-y-6" encType="multipart/form-data">
       <input type="hidden" name="colaboradorId" value={colaboradorId} />
 
       <div className="card p-6">
@@ -152,6 +152,17 @@ export function TreinamentoRealizacaoForm({
               <div className="sm:col-span-2">
                 <label className="label">Observação (opcional)</label>
                 <textarea name="observacao" className="input min-h-20" placeholder="Ex: turma extra, reciclagem" />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="label">Certificado (opcional)</label>
+                <input
+                  name="certificado"
+                  type="file"
+                  accept="application/pdf,image/jpeg,image/png,image/webp"
+                  className="input file:mr-3 file:rounded-md file:border-0 file:bg-ink-100 file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-ink-700"
+                />
+                <p className="mt-1 text-xs text-ink-300">PDF, JPG, PNG ou WEBP · até 10MB</p>
               </div>
             </div>
           )}

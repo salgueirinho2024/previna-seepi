@@ -29,17 +29,20 @@ export function ColaboradorForm({
   setores,
   initial,
   submitLabel = "Salvar",
+  modulo = "epi",
 }: {
   action: (prev: ColaboradorFormState, formData: FormData) => Promise<ColaboradorFormState>;
   unidades: Unidade[];
   setores: Setor[];
   initial?: Initial;
   submitLabel?: string;
+  modulo?: "epi" | "treinamentos";
 }) {
   const [state, formAction] = useFormState<ColaboradorFormState, FormData>(action, {});
 
   return (
     <form action={formAction} className="card space-y-5 p-6">
+      <input type="hidden" name="modulo" value={modulo} />
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
         <div className="sm:col-span-2">
           <label className="label">Nome completo</label>

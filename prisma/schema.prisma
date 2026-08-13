@@ -270,6 +270,9 @@ model TreinamentoRealizacao {
   validoAte   DateTime?
   instrutor   String?
   observacao  String?
+  // URL do certificado anexado (armazenado no Vercel Blob) e nome original do arquivo
+  certificadoUrl  String?
+  certificadoNome String?
   createdAt   DateTime  @default(now())
 
   empresaId String

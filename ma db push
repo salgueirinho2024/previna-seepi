@@ -1,0 +1,19 @@
+ app/(app)/colaboradores/[id]/editar/page.tsx |  18 [32m++++++[m[31m-[m
+ app/(app)/colaboradores/[id]/page.tsx        | 205 [32m+++++++++++++++++++++++++++++++++++++++++++++++[m[31m-------------------------------[m
+ app/(app)/colaboradores/actions.ts           |  12 [32m+++[m[31m--[m
+ app/(app)/colaboradores/novo/page.tsx        |  14 [32m++++[m[31m--[m
+ app/(app)/colaboradores/page.tsx             |   2 [32m+[m[31m-[m
+ app/(app)/setores/[id]/editar/page.tsx       |  13 [32m++++[m[31m-[m
+ app/(app)/setores/actions.ts                 |  51 [32m++++++++++++++[m[31m------[m
+ app/(app)/setores/novo/page.tsx              |  18 [32m+++++[m[31m--[m
+ app/(app)/setores/page.tsx                   |  36 [32m++++++++[m[31m------[m
+ app/(app)/treinamentos/actions.ts            |  66 [32m+++++++++++++++++++++++++[m
+ app/(app)/treinamentos/page.tsx              |   4 [32m+[m[31m-[m
+ app/(app)/treinamentos/relatorios/page.tsx   |  15 [32m++++++[m
+ components/ColaboradorForm.tsx               |   3 [32m++[m
+ components/SetorForm.tsx                     | 168 [32m+++++++++++++++++++++++++++++++++++[m[31m-----------------------------[m
+ components/TreinamentoRealizacaoForm.tsx     |  13 [32m++++[m[31m-[m
+ package-lock.json                            | 152 [32m+++++++++++++++++++++++++++++++++++++++++++++++++++++++++[m[31m-[m
+ package.json                                 |   1 [32m+[m
+ prisma/schema.prisma                         |   3 [32m++[m
+ 18 files changed, 588 insertions(+), 206 deletions(-)

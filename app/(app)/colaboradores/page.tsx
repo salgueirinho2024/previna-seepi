@@ -21,7 +21,7 @@ export default async function ColaboradoresPage({
       <PageHeader
         title="Colaboradores"
         subtitle={`${colaboradores.length} colaborador(es) cadastrado(s)`}
-        action={{ href: "/colaboradores/novo", label: "+ Novo colaborador" }}
+        action={{ href: `/colaboradores/novo${sufixoModulo}`, label: "+ Novo colaborador" }}
       />
 
       {colaboradores.length === 0 ? (
