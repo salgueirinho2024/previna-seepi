@@ -34,9 +34,11 @@ export default async function SolicitacaoDetalhePage({ params }: { params: { id:
             {solicitacao.itens.length} tipo(s) de item · {solicitacao.motivo}
           </p>
         </div>
-        <Link href={`/ficha-epi/${solicitacao.colaboradorId}`} className="btn-secondary">
-          📄 Ficha de EPI do colaborador
-        </Link>
+        {solicitacao.entrega && (
+          <Link href={`/ficha-epi/${solicitacao.colaboradorId}/${solicitacao.entrega.id}`} className="btn-secondary">
+            📄 Ficha desta entrega
+          </Link>
+        )}
       </div>
 
       <div className="card mb-6 grid grid-cols-2 gap-6 p-5 sm:grid-cols-4">

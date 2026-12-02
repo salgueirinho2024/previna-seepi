@@ -64,8 +64,8 @@ export default async function ColaboradorDetalhePage({
             <Link href={`/devolucoes/nova?colaboradorId=${colaborador.id}`} className="btn-secondary">
               ↩️ Registrar devolução
             </Link>
-            <Link href={`/ficha-epi/${colaborador.id}`} className="btn-secondary">
-              📄 Ficha de EPI
+            <Link href="#entregas" className="btn-secondary">
+              📄 Fichas de entrega
             </Link>
           </>
         )}
@@ -123,7 +123,7 @@ export default async function ColaboradorDetalhePage({
         </div>
       ) : (
         <>
-          <div className="card p-5">
+          <div id="entregas" className="card p-5">
             <h2 className="mb-4 text-base font-semibold text-ink-900">Histórico de entregas</h2>
             {colaborador.entregas.length === 0 ? (
               <EmptyState title="Nenhuma entrega registrada ainda" />
@@ -139,6 +139,9 @@ export default async function ColaboradorDetalhePage({
                         </li>
                       ))}
                     </ul>
+                    <Link href={`/ficha-epi/${colaborador.id}/${e.id}`} className="btn-secondary mt-2">
+                      📄 Ficha desta entrega
+                    </Link>
                   </div>
                 ))}
               </div>
