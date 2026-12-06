@@ -122,7 +122,7 @@ async function lerCertificado(
 }
 
 const realizacaoSchema = z.object({
-  colaboradorId: z.string().min(1, "Selecione um colaborador"),
+  colaboradorIds: z.array(z.string().min(1)).min(1, "Selecione pelo menos um colaborador"),
   treinamentoId: z.string().min(1, "Selecione o treinamento"),
   realizadoEm: z.string().min(1, "Informe a data de realização"),
   instrutor: z.string().optional(),
@@ -144,7 +144,7 @@ export async function registrarRealizacao(
   const empresaId = session.user.empresaId;
 
   const parsed = realizacaoSchema.safeParse({
-    colaboradorId: formData.get("colaboradorId"),
+    colaboradorIds: [...new Set(formData.getAll("colaboradorId"))],
     treinamentoId: formData.get("treinamentoId"),
     realizadoEm: formData.get("realizadoEm"),
     instrutor: formData.get("instrutor") || undefined,
@@ -152,40 +152,69 @@ export async function registrarRealizacao(
   });
   if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
 
-  const [colaborador, treinamento] = await Promise.all([
-    prisma.colaborador.findFirst({ where: { id: parsed.data.colaboradorId, empresaId } }),
+  const [totalColaboradores, treinamento] = await Promise.all([
+    prisma.colaborador.count({ where: { id: { in: parsed.data.colaboradorIds }, empresaId } }),
     prisma.treinamentoCatalogo.findFirst({ where: { id: parsed.data.treinamentoId, empresaId } }),
   ]);
-  if (!colaborador) return { error: "Colaborador inválido." };
+  if (totalColaboradores !== parsed.data.colaboradorIds.length) return { error: "Há colaboradores inválidos na seleção." };
   if (!treinamento) return { error: "Treinamento inválido." };
 
   const certificadoFile = formData.get("certificado");
+  if (totalColaboradores > 1 && certificadoFile instanceof File && certificadoFile.size > 0) {
+    return { error: "Anexe o certificado individual no registro de cada participante." };
+  }
   const certificado = await lerCertificado(certificadoFile instanceof File ? certificadoFile : null);
   if (certificado && "error" in certificado) return { error: certificado.error };
 
   const realizadoEm = new Date(parsed.data.realizadoEm);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(parsed.data.realizadoEm) || !Number.isFinite(realizadoEm.getTime())
+    || realizadoEm.toISOString().slice(0, 10) !== parsed.data.realizadoEm) {
+    return { error: "Informe uma data de realização válida." };
+  }
   const validoAte = treinamento.periodicidadeDias
     ? new Date(realizadoEm.getTime() + treinamento.periodicidadeDias * 86400000)
     : null;
 
-  await prisma.treinamentoRealizacao.create({
-    data: {
-      empresaId,
-      colaboradorId: parsed.data.colaboradorId,
-      treinamentoId: parsed.data.treinamentoId,
-      realizadoEm,
-      validoAte,
-      instrutor: parsed.data.instrutor,
-      observacao: parsed.data.observacao,
-      certificadoDados: certificado?.dados,
-      certificadoTipo: certificado?.tipo,
-      certificadoNome: certificado?.nome,
-    },
+  const { colaboradorIds } = parsed.data;
+  const totalRegistrado = await prisma.$transaction(async (tx) => {
+    // Serializa o registro da mesma turma para evitar duplicatas em reenvios simultâneos.
+    const chave = `${empresaId}:${treinamento.id}:${parsed.data.realizadoEm}`;
+    await tx.$queryRaw`SELECT 1 AS locked FROM pg_advisory_xact_lock(hashtextextended(${chave}, 0))`;
+    const existentes = await tx.treinamentoRealizacao.findMany({
+      where: {
+        empresaId,
+        treinamentoId: treinamento.id,
+        colaboradorId: { in: colaboradorIds },
+        realizadoEm: { gte: realizadoEm, lt: new Date(realizadoEm.getTime() + 86400000) },
+      },
+      select: { colaboradorId: true },
+    });
+    const registrados = new Set(existentes.map((r) => r.colaboradorId));
+    const novos = colaboradorIds.filter((id) => !registrados.has(id));
+    if (!novos.length) return 0;
+
+    const result = await tx.treinamentoRealizacao.createMany({
+      data: novos.map((colaboradorId) => ({
+        empresaId,
+        colaboradorId,
+        treinamentoId: treinamento.id,
+        realizadoEm,
+        validoAte,
+        instrutor: parsed.data.instrutor,
+        observacao: parsed.data.observacao,
+        certificadoDados: certificado?.dados,
+        certificadoTipo: certificado?.tipo,
+        certificadoNome: certificado?.nome,
+      })),
+    });
+    return result.count;
   });
 
+  if (!totalRegistrado) return { error: "Os participantes selecionados já têm este treinamento registrado nessa data." };
   revalidatePath("/treinamentos");
-  revalidatePath(`/colaboradores/${parsed.data.colaboradorId}`);
-  redirect("/treinamentos");
+  revalidatePath("/treinamentos/relatorios");
+  revalidatePath("/colaboradores/[id]", "page");
+  redirect(`/treinamentos?registrados=${totalRegistrado}&existentes=${colaboradorIds.length - totalRegistrado}`);
 }
 
 export type CertificadoFormState = { error?: string; success?: boolean };

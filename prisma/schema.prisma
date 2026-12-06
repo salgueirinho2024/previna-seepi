@@ -181,9 +181,18 @@ model Entrega {
   colaborador   Colaborador @relation(fields: [colaboradorId], references: [id], onDelete: Cascade)
 
   itens EntregaItem[]
+  fichaAssinada FichaEpiAssinada?
 
   @@index([empresaId])
   @@index([colaboradorId])
+}
+
+model FichaEpiAssinada {
+  entregaId String @id
+  entrega   Entrega @relation(fields: [entregaId], references: [id], onDelete: Cascade)
+  dados     Bytes
+  tipo      String
+  nome      String
 }
 
 model EntregaItem {

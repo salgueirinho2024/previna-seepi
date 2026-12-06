@@ -14,7 +14,7 @@ import {
 import { RealizacaoDeleteButton } from "@/components/RealizacaoDeleteButton";
 import { DiasAvisoTreinamentoForm } from "@/components/ConfiguracoesForm";
 
-export default async function TreinamentosPage() {
+export default async function TreinamentosPage({ searchParams }: { searchParams: { registrados?: string; existentes?: string } }) {
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 
@@ -131,6 +131,13 @@ export default async function TreinamentosPage() {
         title="Treinamentos"
         subtitle="Situação dos treinamentos obrigatórios por colaborador"
       />
+      {Number(searchParams.registrados) > 0 && (
+        <p role="status" className="card mb-4 p-4 text-sm">
+          {Number(searchParams.registrados)} participante(s) registrado(s).
+          {Number(searchParams.existentes) > 0 && ` ${Number(searchParams.existentes)} já tinha(m) registro nessa data.`}
+        </p>
+      )}
+
 
       <div className="mb-6 flex flex-wrap gap-3">
         <Link href="/treinamentos/registrar" className="btn-primary">

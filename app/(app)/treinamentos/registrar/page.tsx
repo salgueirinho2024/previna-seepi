@@ -20,13 +20,13 @@ export default async function RegistrarTreinamentoPage({
         id: true,
         nome: true,
         matricula: true,
-        setor: { select: { nome: true } },
+        setor: { select: { id: true, nome: true } },
       },
     }),
     prisma.treinamentoCatalogo.findMany({
       where: { empresaId },
       orderBy: { nome: "asc" },
-      select: { id: true, nome: true, periodicidadeDias: true },
+      select: { id: true, nome: true, periodicidadeDias: true, setoresObrigatorios: { select: { setorId: true } } },
     }),
   ]);
 
@@ -34,6 +34,7 @@ export default async function RegistrarTreinamentoPage({
     id: c.id,
     nome: c.nome,
     matricula: c.matricula,
+    setorId: c.setor?.id ?? null,
     setorNome: c.setor?.nome ?? null,
   }));
 

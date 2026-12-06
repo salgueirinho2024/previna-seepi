@@ -5,6 +5,7 @@ import { prisma } from "@/lib/prisma";
 import { Badge } from "@/components/ui";
 import { formatDateTime, formatBRL, statusBadgeClasses, statusLabel } from "@/lib/utils";
 import { SolicitacaoActions } from "@/components/SolicitacaoActions";
+import { FichaEpiAssinadaForm } from "@/components/FichaEpiAssinadaForm";
 import { SignButtons } from "@/components/SignButtons";
 
 export default async function SolicitacaoDetalhePage({ params }: { params: { id: string } }) {
@@ -15,7 +16,7 @@ export default async function SolicitacaoDetalhePage({ params }: { params: { id:
     include: {
       colaborador: { include: { unidade: true } },
       itens: { include: { item: true } },
-      entrega: { include: { itens: { include: { item: true } } } },
+      entrega: { include: { itens: { include: { item: true } }, fichaAssinada: { select: { nome: true } } } },
     },
   });
   if (!solicitacao) notFound();
@@ -110,6 +111,10 @@ export default async function SolicitacaoDetalhePage({ params }: { params: { id:
                 assinatura manual confirmada em {formatDateTime(solicitacao.entrega.assinadoEm)}
               </p>
             </div>
+          )}
+
+          {solicitacao.entrega && (
+            <FichaEpiAssinadaForm entregaId={solicitacao.entrega.id} nome={solicitacao.entrega.fichaAssinada?.nome} />
           )}
 
           {!solicitacao.entrega && (

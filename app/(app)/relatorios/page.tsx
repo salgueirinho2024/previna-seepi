@@ -1,21 +1,27 @@
+import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, StatCard, EmptyState } from "@/components/ui";
-import { formatDate, formatDateTime, formatBRL } from "@/lib/utils";
+import { formatDate, formatBRL } from "@/lib/utils";
 
 export default async function RelatoriosPage({
   searchParams,
 }: {
-  searchParams: { unidadeId?: string; de?: string; ate?: string };
+  searchParams: { unidadeId?: string; colaboradorId?: string; de?: string; ate?: string };
 }) {
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 
-  const unidades = await prisma.unidade.findMany({
-    where: { empresaId },
-    orderBy: { nome: "asc" },
-  });
+  const [unidades, colaboradores] = await Promise.all([
+    prisma.unidade.findMany({ where: { empresaId }, orderBy: { nome: "asc" } }),
+    prisma.colaborador.findMany({
+      where: { empresaId },
+      orderBy: { nome: "asc" },
+      select: { id: true, nome: true, matricula: true },
+    }),
+  ]);
 
+  const colaboradorId = searchParams.colaboradorId || "";
   const unidadeId = searchParams.unidadeId || "";
   const de = searchParams.de ? new Date(`${searchParams.de}T00:00:00`) : undefined;
   const ate = searchParams.ate ? new Date(`${searchParams.ate}T23:59:59`) : undefined;
@@ -23,6 +29,7 @@ export default async function RelatoriosPage({
   const entregas = await prisma.entrega.findMany({
     where: {
       empresaId,
+      ...(colaboradorId ? { colaboradorId } : {}),
       ...(de || ate ? { entregueEm: { ...(de ? { gte: de } : {}), ...(ate ? { lte: ate } : {}) } } : {}),
       ...(unidadeId ? { colaborador: { unidadeId } } : {}),
     },
@@ -52,10 +59,10 @@ export default async function RelatoriosPage({
     <div>
       <PageHeader
         title="Relatórios"
-        subtitle="EPIs entregues por projeto (unidade), com filtro por período"
+        subtitle="Consulte entregas de EPI por colaborador, unidade e período"
       />
 
-      <form className="card mb-6 grid grid-cols-1 gap-4 p-5 sm:grid-cols-4" method="get">
+      <form className="card mb-6 grid grid-cols-1 gap-4 p-5 sm:grid-cols-2 lg:grid-cols-5" method="get">
         <div>
           <label className="label">Projeto / Unidade</label>
           <select name="unidadeId" defaultValue={unidadeId} className="input">
@@ -64,6 +71,15 @@ export default async function RelatoriosPage({
               <option key={u.id} value={u.id}>
                 {u.nome}
               </option>
+            ))}
+          </select>
+        </div>
+        <div>
+          <label className="label" htmlFor="colaboradorId">Colaborador</label>
+          <select id="colaboradorId" name="colaboradorId" defaultValue={colaboradorId} className="input">
+            <option value="">Todos</option>
+            {colaboradores.map((c) => (
+              <option key={c.id} value={c.id}>{c.nome}{c.matricula ? ` · ${c.matricula}` : ""}</option>
             ))}
           </select>
         </div>
@@ -111,7 +127,7 @@ export default async function RelatoriosPage({
               <tbody>
                 {linhas.map((l) => (
                   <tr key={l.id} className="border-b border-ink-100">
-                    <td className="py-2 pr-3">{formatDate(l.entrega.entregueEm)}</td>
+                    <td className="py-2 pr-3"><Link className="underline" href={`/solicitacoes/${l.entrega.solicitacaoId}`}>{formatDate(l.entrega.entregueEm)}</Link></td>
                     <td className="py-2 pr-3 font-medium text-ink-800">{l.entrega.colaborador.nome}</td>
                     <td className="py-2 pr-3">{l.entrega.colaborador.unidade?.nome ?? "—"}</td>
                     <td className="py-2 pr-3">{l.entrega.colaborador.setor?.nome ?? "—"}</td>

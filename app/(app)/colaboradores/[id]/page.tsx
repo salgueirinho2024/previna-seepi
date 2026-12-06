@@ -139,9 +139,14 @@ export default async function ColaboradorDetalhePage({
                         </li>
                       ))}
                     </ul>
-                    <Link href={`/ficha-epi/${colaborador.id}/${e.id}`} className="btn-secondary mt-2">
-                      📄 Ficha desta entrega
-                    </Link>
+                    <div className="mt-2 flex flex-wrap gap-2">
+                      <Link href={`/ficha-epi/${colaborador.id}/${e.id}`} className="btn-secondary">
+                        📄 Ficha desta entrega
+                      </Link>
+                      <Link href={`/solicitacoes/${e.solicitacaoId}`} className="btn-secondary">
+                        Ver entrega e anexo
+                      </Link>
+                    </div>
                   </div>
                 ))}
               </div>

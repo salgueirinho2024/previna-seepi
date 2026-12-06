@@ -174,3 +174,25 @@ npm run dev
 
 Se você usa `prisma migrate`, rode `npx prisma migrate dev --name add_user_image`
 em vez do `db push`.
+
+## Atualizar uma instalação existente
+
+Com os arquivos atualizados no Codespaces e o `DATABASE_URL` apontando para o
+banco Neon da instalação, execute antes de publicar a nova versão:
+
+```bash
+npx prisma db push
+```
+
+O schema adiciona a tabela dos anexos de fichas assinadas. Para banco já em uso,
+essa atualização dispensa o seed de demonstração.
+
+- Em **Relatórios**, escolha o colaborador e, se desejar, a unidade e o período.
+  A data de cada linha abre o detalhe da entrega.
+- Em **Treinamentos → Catálogo**, escolha **Registrar turma** no treinamento.
+  Selecione os participantes por nome, matrícula ou setor. Se o treinamento já
+  estiver marcado como obrigatório em **Setores**, use **Selecionar setores
+  obrigatórios** e confira a lista antes de registrar. A data, o instrutor e a
+  observação são compartilhados pela turma. O certificado continua individual.
+- Em uma **Solicitação já entregue**, use **Ficha de EPI assinada** para anexar,
+  baixar ou substituir um PDF, JPG, PNG ou WEBP de até 3 MB.

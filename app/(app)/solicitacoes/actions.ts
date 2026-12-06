@@ -217,3 +217,42 @@ export async function assinarEntrega(entregaId: string) {
   revalidatePath("/dashboard");
   revalidatePath(`/colaboradores/${entrega.colaboradorId}`);
 }
+
+export type FichaAssinadaFormState = { error?: string; success?: boolean };
+
+export async function anexarFichaAssinada(
+  entregaId: string,
+  _prev: FichaAssinadaFormState,
+  formData: FormData
+): Promise<FichaAssinadaFormState> {
+  const session = await requireSession();
+  const entrega = await prisma.entrega.findFirst({
+    where: { id: entregaId, empresaId: session.user.empresaId },
+    select: { solicitacaoId: true },
+  });
+  if (!entrega) return { error: "Entrega não encontrada." };
+
+  const arquivo = formData.get("fichaAssinada");
+  if (!(arquivo instanceof File) || arquivo.size === 0) return { error: "Selecione um arquivo." };
+  if (arquivo.size > 3 * 1024 * 1024) return { error: "O arquivo deve ter até 3 MB." };
+
+  const dados = Buffer.from(await arquivo.arrayBuffer());
+  const assinaturas: Record<string, boolean> = {
+    "application/pdf": dados.subarray(0, 5).equals(Buffer.from("%PDF-")),
+    "image/jpeg": dados.subarray(0, 3).equals(Buffer.from([0xff, 0xd8, 0xff])),
+    "image/png": dados.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])),
+    "image/webp": dados.subarray(0, 4).equals(Buffer.from("RIFF")) &&
+      dados.subarray(8, 12).equals(Buffer.from("WEBP")),
+  };
+  if (assinaturas[arquivo.type] !== true) return { error: "Envie um PDF, JPG, PNG ou WEBP válido." };
+
+  const ficha = { dados, tipo: arquivo.type, nome: arquivo.name.slice(0, 200) };
+  await prisma.fichaEpiAssinada.upsert({
+    where: { entregaId },
+    create: { entregaId, ...ficha },
+    update: ficha,
+  });
+
+  revalidatePath(`/solicitacoes/${entrega.solicitacaoId}`);
+  return { success: true };
+}

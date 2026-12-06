@@ -30,14 +30,13 @@ export default async function CatalogoTreinamentosPage() {
       ) : (
         <div className="card divide-y divide-ink-100">
           {treinamentos.map((t) => (
-            <Link
+            <div
               key={t.id}
-              href={`/treinamentos/catalogo/${t.id}/editar`}
               className="flex flex-col gap-2 px-5 py-4 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between"
             >
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-ink-800">
-                  {t.nome}
+                  <Link href={`/treinamentos/catalogo/${t.id}/editar`} className="hover:underline">{t.nome}</Link>
                   {t.norma ? <span className="ml-2 text-xs font-normal text-brand-700">{t.norma}</span> : ""}
                 </p>
                 <p className="text-xs text-ink-300">
@@ -47,8 +46,9 @@ export default async function CatalogoTreinamentosPage() {
               </div>
               <div className="shrink-0 text-xs text-ink-300 sm:text-right">
                 {t._count.setoresObrigatorios} setor(es) · {t._count.realizacoes} realização(ões)
+                <Link href={`/treinamentos/registrar?treinamentoId=${t.id}`} className="btn-secondary ml-3">Registrar turma</Link>
               </div>
-            </Link>
+            </div>
           ))}
         </div>
       )}
