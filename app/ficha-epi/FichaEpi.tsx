@@ -139,7 +139,7 @@ export default async function FichaEpi({
         </table>
         </div>
 
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 text-xs break-all"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<pre className="whitespace-pre-wrap">{JSON.stringify(JSON.parse(colaborador.entregas[0].signaturePayload), null, 2)}</pre></div>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 text-xs break-all"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Registro eletrônico preservado no sistema. Consulte a autenticidade pelo QR Code.</p></div>}
         {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId}/>}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
