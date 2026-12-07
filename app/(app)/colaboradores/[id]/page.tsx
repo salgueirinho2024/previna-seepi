@@ -1,3 +1,4 @@
+import { FaceId } from "@/components/FaceId";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
@@ -123,6 +124,7 @@ export default async function ColaboradorDetalhePage({
         </div>
       ) : (
         <>
+          {session.user.role === "admin" && <FaceId colaboradorId={colaborador.id} enroll/>}
           <div id="entregas" className="card p-5">
             <h2 className="mb-4 text-base font-semibold text-ink-900">Histórico de entregas</h2>
             {colaborador.entregas.length === 0 ? (

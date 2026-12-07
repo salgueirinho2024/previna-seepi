@@ -53,6 +53,10 @@ model Unidade {
 }
 
 model Colaborador {
+  faceTemplate String?
+  faceChallenge String?
+  signaturePin String?
+  signatureLockedUntil DateTime?
   id        String   @id @default(cuid())
   nome      String
   matricula String?
@@ -164,6 +168,9 @@ model SolicitacaoItem {
 }
 
 model Entrega {
+  signaturePayload String?
+  signatureDigest String?
+  signatureSeal String?
   id             String    @id @default(cuid())
   assinado       Boolean   @default(false)
   assinaturaTipo String?

@@ -100,7 +100,7 @@ export async function desfazerEntrega(id: string) {
     where: { id, empresaId },
     include: { entrega: { include: { itens: true } } },
   });
-  if (!solicitacao?.entrega) return;
+  if (!solicitacao?.entrega || solicitacao.entrega.signaturePayload) return;
 
   await prisma.$transaction(async (tx) => {
     for (const ei of solicitacao.entrega!.itens) {
@@ -132,7 +132,7 @@ export async function excluirSolicitacao(id: string) {
     where: { id, empresaId },
     include: { entrega: { include: { itens: true } } },
   });
-  if (!solicitacao) return;
+  if (!solicitacao || solicitacao.entrega?.signaturePayload) return;
 
   await prisma.$transaction(async (tx) => {
     if (solicitacao.entrega) {
@@ -206,7 +206,7 @@ export async function assinarEntrega(entregaId: string) {
   const entrega = await prisma.entrega.findFirst({
     where: { id: entregaId, empresaId: session.user.empresaId },
   });
-  if (!entrega) return;
+  if (!entrega || entrega.signaturePayload) return;
 
   await prisma.entrega.update({
     where: { id: entregaId },

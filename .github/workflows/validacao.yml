@@ -1,0 +1,21 @@
+name: Validação do Previna-se EPI
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  validar:
+    runs-on: ubuntu-latest
+    env:
+      DATABASE_URL: postgresql://teste:teste@localhost:5432/teste
+      NEXTAUTH_URL: http://localhost:3000
+      NEXTAUTH_SECRET: chave-exclusiva-de-compilacao-sem-uso-em-producao
+      EPI_FACE_PILOT: 'false'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-audit --no-fund
+      - run: npm test
+      - run: npx prisma validate
+      - run: npm run build

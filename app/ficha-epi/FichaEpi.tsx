@@ -1,3 +1,5 @@
+import { SignatureQr } from "@/components/SignatureQr";
+import { FaceId } from "@/components/FaceId";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
@@ -45,6 +47,7 @@ export default async function FichaEpi({
       <div className="mb-6 flex items-center justify-between print:hidden">
         <Logo size={26} />
         <PrintButton />
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>Baixar PDF assinado</a>}
       </div>
 
       <div className="card p-4 sm:p-8 print:border-0 print:p-0 print:shadow-none">
@@ -123,7 +126,7 @@ export default async function FichaEpi({
                   <td className="py-2 pr-2 align-top">
                     {linha.entrega.assinado ? (
                       <span className="text-brand-700">
-                        ✓ assinado (manual) em {formatDate(linha.entrega.assinadoEm)}
+                        ✓ assinado ({linha.entrega.assinaturaTipo === "eletronica_pin" ? "eletrônica por PIN" : linha.entrega.assinaturaTipo === "eletronica_face_piloto" ? "facial + PIN (piloto)" : "manual"}) em {formatDate(linha.entrega.assinadoEm)}
                       </span>
                     ) : (
                       <span className="text-ink-300">pendente</span>
@@ -136,6 +139,8 @@ export default async function FichaEpi({
         </table>
         </div>
 
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 text-xs break-all"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<pre className="whitespace-pre-wrap">{JSON.stringify(JSON.parse(colaborador.entregas[0].signaturePayload), null, 2)}</pre></div>}
+        {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId}/>}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
           <p>
