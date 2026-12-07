@@ -82,6 +82,15 @@ export default async function ColaboradorDetalhePage({
         </Link>
       </div>
 
+      {session.user.role === "admin" && (
+        <div id="cadastro-facial" className="mb-6">
+          <h2 className="mb-3 text-lg font-semibold">
+            Cadastro facial e assinatura eletrônica
+          </h2>
+          <FaceId colaboradorId={colaborador.id} enroll />
+        </div>
+      )}
+
       {isTreinamentos ? (
         <div className="card p-5">
           <h2 className="mb-4 text-base font-semibold text-ink-900">Histórico de treinamentos</h2>
@@ -124,7 +133,7 @@ export default async function ColaboradorDetalhePage({
         </div>
       ) : (
         <>
-          {session.user.role === "admin" && <FaceId colaboradorId={colaborador.id} enroll/>}
+
           <div id="entregas" className="card p-5">
             <h2 className="mb-4 text-base font-semibold text-ink-900">Histórico de entregas</h2>
             {colaborador.entregas.length === 0 ? (
