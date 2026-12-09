@@ -95,6 +95,15 @@ async function request(path: string, data: object) {
   return result;
 }
 
+export function FaceioStatus({ registered, deleting }: { registered?: boolean; deleting?: boolean }) {
+  const active = registered && !deleting;
+  return (
+    <span className={`inline-block rounded-full px-2 py-1 text-xs font-medium ${active ? "bg-green-100 text-green-800" : "bg-ink-100 text-ink-700"}`}>
+      {deleting ? "Exclusão facial pendente" : active ? "Rosto cadastrado no FACEIO" : "Rosto ainda sem cadastro no FACEIO"}
+    </span>
+  );
+}
+
 export function FaceId({ colaboradorId, entregaId, enrollment, review, term, faceioPublicId, registered, deleting, legacy, hasPin }: {
   colaboradorId: string;
   entregaId?: string;
@@ -141,6 +150,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
   return (
     <section className="card my-4 space-y-3 p-4 print:hidden">
       <h2 className="font-bold">{enrollment ? "Credenciais do colaborador" : "Confirmar recebimento"}</h2>
+      <FaceioStatus registered={registered} deleting={deleting} />
       {enrollment && <p className="text-sm">{hasPin ? "PIN individual cadastrado." : "Peça ao colaborador para definir e digitar seu PIN em particular."}</p>}
       {!enrollment && <p className="text-sm">Confira os itens da ficha. Você também pode imprimir, assinar à mão e entregar a ficha ao responsável.</p>}
       {(!enrollment || !hasPin || (faceioPublicId && !registered)) && (
@@ -199,7 +209,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
           setMessage("Cadastro experimental removido.");
           router.refresh();
         })}>Excluir cadastro facial antigo</button>}
-      {!enrollment && faceioPublicId && registered && <div className="space-y-2 border-t pt-3">
+      {!enrollment && faceioPublicId && registered && !deleting && <div className="space-y-2 border-t pt-3">
         <p className="text-sm">A câmera pode testar o cadastro FACEIO. Para confirmar a entrega, assine por PIN.</p>
         <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(async () => {
           const { facialId } = await (await getWidget(faceioPublicId)).authenticate({ locale: "pt" });

@@ -152,7 +152,7 @@ export default async function FichaEpi({
         {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Use o PDF assinado para imprimir a versão original. O QR consulta a integridade do registro.</p></div>}
         {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
           faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
-          registered={!!colaborador.faceioFingerprint && !colaborador.faceioDeleting} />}
+          registered={!!colaborador.faceioFingerprint} deleting={colaborador.faceioDeleting} />}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
           <p>

@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
+import { FaceioStatus } from "@/components/FaceId";
 import { Badge } from "@/components/ui";
 import { formatDateTime, formatBRL, statusBadgeClasses, statusLabel } from "@/lib/utils";
 import { SolicitacaoActions } from "@/components/SolicitacaoActions";
@@ -47,6 +48,16 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
         <div>
           <p className="text-xs uppercase tracking-wide text-ink-300">Colaborador</p>
           <p className="mt-1 text-sm font-medium text-ink-800">{solicitacao.colaborador.nome}</p>
+          {solicitacao.colaborador.empresaId === session.user.empresaId && (
+            <div className="mt-2">
+              <FaceioStatus registered={!!solicitacao.colaborador.faceioFingerprint} deleting={solicitacao.colaborador.faceioDeleting} />
+              {session.user.role === "admin" && (
+                <Link href={`/colaboradores/${solicitacao.colaboradorId}#cadastro-facial`} className="mt-1 block text-xs underline">
+                  Abrir credenciais do colaborador
+                </Link>
+              )}
+            </div>
+          )}
         </div>
         <div>
           <p className="text-xs uppercase tracking-wide text-ink-300">Unidade</p>
