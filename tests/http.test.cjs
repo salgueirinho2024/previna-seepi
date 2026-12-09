@@ -125,7 +125,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       assert.equal(recovery.status, 200);
       const recovered = await recovery.json();
       assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "demo-enroll-1" })).status, 425);
-      assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "A0123456789BCDEFA0123456789BCDEF" })).status, 200);
+      assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "A0123456789BCDEFA0123456789BCDEF-fio-test" })).status, 200);
     });
 
     await t.test("só a ficha conferida pode ser assinada; concorrência gera uma evidência", async () => {

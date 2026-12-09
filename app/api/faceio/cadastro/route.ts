@@ -6,7 +6,7 @@ import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyPin } from "@/lib/pin.cjs";
-import { decryptId, encryptId, equal, facialIdSchema, faceioConfig, faceioRest, fingerprint } from "@/lib/faceio";
+import { decryptId, encryptId, equal, facialIdCandidates, facialIdSchema, faceioConfig, faceioRest, fingerprint } from "@/lib/faceio";
 
 export const runtime = "nodejs";
 const base = z.object({ colaboradorId: z.string().min(1).max(128) });
@@ -61,7 +61,7 @@ export async function POST(req: Request) {
       select: { id: true },
     });
     if (!entrega || c.faceioDeleting || !c.faceioFingerprint ||
-        !equal(c.faceioFingerprint, fingerprint(config, b.facialId))) {
+        !facialIdCandidates(b.facialId, config.appId).some((id) => equal(c.faceioFingerprint!, fingerprint(config, id)))) {
       return fail("O resultado do widget não corresponde ao cadastro disponível para esta entrega.", 409);
     }
     return NextResponse.json({ ok: true, signed: false });
@@ -130,10 +130,11 @@ export async function POST(req: Request) {
     lt: new Date(enrollmentStarted + windowMs),
   };
   const receivedId = b.facialId;
-  const variants = /^[0-9a-f]{32}$/i.test(receivedId)
-    ? [receivedId, receivedId.toLowerCase(), receivedId.toUpperCase()]
-    : [receivedId];
-  const candidates = [...new Set(variants)].map((facialId) => ({
+  const variants = facialIdCandidates(receivedId, config.appId);
+  if (!variants.length) {
+    return fail("O FACEIO retornou somente o ID do aplicativo. Falta o identificador facial do colaborador.", 422);
+  }
+  const candidates = variants.map((facialId) => ({
     facialId, fingerprint: fingerprint(config, facialId),
   }));
   const receipts = await prisma.faceioEnrollmentReceipt.findMany({
@@ -150,7 +151,7 @@ export async function POST(req: Request) {
       return fail(`O recibo do FACEIO para o ID final ${suffix} está fora da janela da tentativa original.`, 425);
     }
     if (receipts.length) return fail(`O recibo do FACEIO para o ID final ${suffix} já foi utilizado.`, 425);
-    return fail(`O Neon ainda não tem recibo para o ID retornado pela câmera (final ${suffix}).`, 425);
+    return fail(`O Neon ainda não tem recibo para o ID retornado pela câmera (${receivedId.length} caracteres, final ${suffix}).`, 425);
   }
   const id = candidate.fingerprint;
   const eventWindow = { fingerprint: id, consumedAt: null, receivedAt };

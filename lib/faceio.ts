@@ -33,6 +33,15 @@ export function fingerprint(config: Config, facialId: string) {
     .update(JSON.stringify(["faceio:lookup:v1", config.appId, facialId])).digest("hex");
 }
 
+export function facialIdCandidates(receivedId: string, appId: string) {
+  if (receivedId === appId) return [];
+  const bare = receivedId.endsWith(appId)
+    ? receivedId.slice(0, -appId.length).replace(/[-_]$/, "")
+    : receivedId;
+  if (!/^[0-9a-f]{32}$/i.test(bare)) return [receivedId];
+  return [...new Set([receivedId, bare, bare.toLowerCase(), bare.toUpperCase()])];
+}
+
 function cipherKey(config: Config) {
   return createHmac("sha256", config.key).update("faceio:aes-gcm:v1").digest();
 }
