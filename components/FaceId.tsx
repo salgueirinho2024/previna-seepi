@@ -128,7 +128,7 @@ export function FaceioStatus({ registered, deleting }: { registered?: boolean; d
   );
 }
 
-export function FaceId({ colaboradorId, entregaId, enrollment, review, term, faceioPublicId, registered, deleting, legacy, hasPin }: {
+export function FaceId({ colaboradorId, entregaId, enrollment, review, term, faceioPublicId, registered, deleting, legacy, hasPin, hasPendingEnrollment }: {
   colaboradorId: string;
   entregaId?: string;
   enrollment?: boolean;
@@ -139,6 +139,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
   deleting?: boolean;
   legacy?: boolean;
   hasPin?: boolean;
+  hasPendingEnrollment?: boolean;
 }) {
   const router = useRouter();
   const [pin, setPin] = useState("");
@@ -172,6 +173,16 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
     } finally {
       setBusy(false);
     }
+  }
+
+  function captureEnrollment(appId: string, resume: boolean) {
+    return withWidget(appId, async (capture) => {
+      const { token } = await biometric("begin", { pin, acknowledged, resume });
+      setPin("");
+      const { facialId } = await capture(resume ? "authenticate" : "enroll");
+      setCandidate({ facialId, token });
+      setMessage("Captura concluída. Confira presencialmente o colaborador e confirme o vínculo.");
+    });
   }
 
   async function finish(value: NonNullable<typeof candidate>) {
@@ -215,13 +226,12 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
           </label>
           <div className="flex flex-wrap gap-2">
             <button type="button" className="btn-secondary" disabled={busy || !validPin || !acknowledged || cameraNeedsReload || !!candidate}
-              onClick={() => run(() => withWidget(faceioPublicId, async (capture) => {
-                const { token } = await biometric("begin", { pin, acknowledged });
-                setPin("");
-                const { facialId } = await capture("enroll");
-                setCandidate({ facialId, token });
-                setMessage("Captura concluída. Confira presencialmente o colaborador e confirme o vínculo.");
-              }))}>Cadastrar pela câmera</button>
+              onClick={() => run(() => captureEnrollment(faceioPublicId, false))}>Cadastrar pela câmera</button>
+            {hasPendingEnrollment && !candidate && (
+              <button type="button" className="btn-secondary"
+                disabled={busy || !validPin || !acknowledged || cameraNeedsReload}
+                onClick={() => run(() => captureEnrollment(faceioPublicId, true))}>Retomar vínculo pela câmera</button>
+            )}
             {candidate && <button type="button" className="btn-secondary" disabled={busy}
               onClick={() => run(() => finish(candidate))}>Confirmar vínculo FACEIO</button>}
           </div>

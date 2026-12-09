@@ -12,13 +12,13 @@ export const runtime = "nodejs";
 const base = z.object({ colaboradorId: z.string().min(1).max(128) });
 const pin = z.string().regex(/^\d{8,12}$/);
 const body = z.discriminatedUnion("action", [
-  base.extend({ action: z.literal("begin"), pin, acknowledged: z.literal(true) }),
+  base.extend({ action: z.literal("begin"), pin, acknowledged: z.literal(true), resume: z.boolean().optional() }),
   base.extend({ action: z.literal("finish"), facialId: facialIdSchema, token: z.string().regex(/^[0-9a-f]{64}$/) }),
   base.extend({ action: z.literal("delete") }),
   base.extend({ action: z.literal("deleteLegacy") }),
   base.extend({ action: z.literal("diagnose"), facialId: facialIdSchema, entregaId: z.string().min(1).max(128) }),
 ]);
-const enrollmentSchema = z.object({ token: z.string(), operator: z.string(), started: z.number() });
+const enrollmentSchema = z.object({ token: z.string(), operator: z.string(), started: z.number(), enrollmentStarted: z.number().optional() });
 const windowMs = 5 * 60_000;
 const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
 const ok = () => NextResponse.json({ ok: true });
@@ -77,10 +77,18 @@ export async function POST(req: Request) {
         await tx.colaborador.update({ where: { id: c.id }, data: { signatureLockedUntil: new Date(Date.now() + 60_000) } });
         return fail("PIN inválido ou ainda não cadastrado.", 403);
       }
+      const previous = enrollmentSchema.safeParse(parseEnrollment(fresh.faceioEnrollment));
+      if (b.resume && (!previous.success || previous.data.operator !== operator)) {
+        return fail("A retomada exige uma tentativa anterior iniciada por este administrador.", 409);
+      }
+      const started = Date.now();
+      const enrollmentStarted = b.resume && previous.success
+        ? previous.data.enrollmentStarted ?? previous.data.started
+        : started;
       const token = randomBytes(32).toString("hex");
       await tx.colaborador.update({
         where: { id: c.id },
-        data: { faceioEnrollment: JSON.stringify({ token, operator, started: Date.now() }) },
+        data: { faceioEnrollment: JSON.stringify({ token, operator, started, enrollmentStarted }) },
       });
       return NextResponse.json({ token });
     });
@@ -117,13 +125,18 @@ export async function POST(req: Request) {
   }
 
   const id = fingerprint(config, b.facialId);
+  const enrollmentStarted = pending.data.enrollmentStarted ?? pending.data.started;
   const eventWindow = {
     fingerprint: id,
     consumedAt: null,
-    receivedAt: { gte: new Date(pending.data.started), lt: new Date(pending.data.started + windowMs) },
+    receivedAt: { gte: new Date(enrollmentStarted), lt: new Date(enrollmentStarted + windowMs) },
   };
   const incoming = await prisma.faceioEnrollmentReceipt.findFirst({ where: eventWindow });
-  if (!incoming) return fail("Aguardando um evento novo de cadastro do FACEIO.", 425);
+  if (!incoming) {
+    return fail(enrollmentStarted === pending.data.started
+      ? "Aguardando um evento novo de cadastro do FACEIO."
+      : "O FACEIO não tem um evento pendente para esse rosto na tentativa original.", 425);
+  }
   try {
     if (!(await faceioRest(config, "checkfacialid", b.facialId))) {
       return fail("Cadastro não localizado no FACEIO.", 409);

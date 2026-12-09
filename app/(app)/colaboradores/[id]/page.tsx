@@ -94,7 +94,7 @@ export default async function ColaboradorDetalhePage({
           <FaceId colaboradorId={colaborador.id} enrollment
             faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
             hasPin={!!colaborador.signaturePin} registered={!!colaborador.faceioFingerprint}
-            deleting={colaborador.faceioDeleting} legacy={!!colaborador.faceTemplate} />
+            deleting={colaborador.faceioDeleting} hasPendingEnrollment={!!colaborador.faceioEnrollment} legacy={!!colaborador.faceTemplate} />
         </div>
       )}
 
