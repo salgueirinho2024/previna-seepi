@@ -1,6 +1,6 @@
 // Carregado exclusivamente pelo servidor Next do teste local.
 if (process.env.EPI_INTEGRATION_TEST !== "true") throw new Error("Stub permitido apenas no teste local.");
-const registered = new Set(["demo-enroll-1", "demo-enroll-2", "demo-old-receipt"]);
+const registered = new Set(["demo-enroll-1", "a0123456789bcdefa0123456789bcdef", "demo-old-receipt"]);
 const liveFetch = globalThis.fetch;
 globalThis.fetch = async function (input, ...args) {
   const url = new URL(typeof input === "string" || input instanceof URL ? input : input.url);

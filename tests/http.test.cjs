@@ -110,7 +110,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       const renew = await next.json();
       assert.equal((await webhook("ENROLL", "demo-enroll-1")).status, 200);
       assert.equal((await biometrics(a, "finish", { ...renew, facialId: "demo-enroll-1" })).status, 425);
-      assert.equal((await webhook("ENROLL", "demo-enroll-2")).status, 200);
+      assert.equal((await webhook("ENROLL", "a0123456789bcdefa0123456789bcdef")).status, 200);
       const employee = await db.colaborador.findUniqueOrThrow({ where: { id: a.employee.id } });
       const original = JSON.parse(employee.faceioEnrollment);
       const started = Date.now() - 360_000;
@@ -120,12 +120,12 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
         where: { consumedAt: null, receivedAt: { gte: new Date(original.started) } },
         data: { receivedAt: new Date(started + 30_000) },
       });
-      assert.equal((await biometrics(a, "finish", { ...renew, facialId: "demo-enroll-2" })).status, 409);
+      assert.equal((await biometrics(a, "finish", { ...renew, facialId: "a0123456789bcdefa0123456789bcdef" })).status, 409);
       const recovery = await biometrics(a, "begin", { pin, acknowledged: true, resume: true });
       assert.equal(recovery.status, 200);
       const recovered = await recovery.json();
       assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "demo-enroll-1" })).status, 425);
-      assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "demo-enroll-2" })).status, 200);
+      assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "A0123456789BCDEFA0123456789BCDEF" })).status, 200);
     });
 
     await t.test("só a ficha conferida pode ser assinada; concorrência gera uma evidência", async () => {

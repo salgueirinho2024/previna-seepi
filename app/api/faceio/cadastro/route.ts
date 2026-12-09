@@ -124,28 +124,45 @@ export async function POST(req: Request) {
     return fail("Cadastro expirado ou já concluído. Atualize a página.", 409);
   }
 
-  const id = fingerprint(config, b.facialId);
   const enrollmentStarted = pending.data.enrollmentStarted ?? pending.data.started;
-  const eventWindow = {
-    fingerprint: id,
-    consumedAt: null,
-    receivedAt: { gte: new Date(enrollmentStarted), lt: new Date(enrollmentStarted + windowMs) },
+  const receivedAt = {
+    gte: new Date(enrollmentStarted),
+    lt: new Date(enrollmentStarted + windowMs),
   };
-  const incoming = await prisma.faceioEnrollmentReceipt.findFirst({ where: eventWindow });
-  if (!incoming) {
-    return fail(enrollmentStarted === pending.data.started
-      ? "Aguardando um evento novo de cadastro do FACEIO."
-      : "O FACEIO não tem um evento pendente para esse rosto na tentativa original.", 425);
+  const receivedId = b.facialId;
+  const variants = /^[0-9a-f]{32}$/i.test(receivedId)
+    ? [receivedId, receivedId.toLowerCase(), receivedId.toUpperCase()]
+    : [receivedId];
+  const candidates = [...new Set(variants)].map((facialId) => ({
+    facialId, fingerprint: fingerprint(config, facialId),
+  }));
+  const receipts = await prisma.faceioEnrollmentReceipt.findMany({
+    where: { fingerprint: { in: candidates.map((candidate) => candidate.fingerprint) } },
+  });
+  const pendingReceipts = receipts.filter((event) => !event.consumedAt &&
+    event.receivedAt >= receivedAt.gte && event.receivedAt < receivedAt.lt);
+  const matching = candidates.filter((candidate) => pendingReceipts.some((event) => event.fingerprint === candidate.fingerprint));
+  const candidate = matching.find((entry) => entry.facialId === receivedId) ?? (matching.length === 1 ? matching[0] : undefined);
+  if (!candidate) {
+    const suffix = receivedId.slice(-8);
+    if (matching.length > 1) return fail("Há mais de um recibo possível para esse identificador.", 409);
+    if (receipts.some((event) => !event.consumedAt)) {
+      return fail(`O recibo do FACEIO para o ID final ${suffix} está fora da janela da tentativa original.`, 425);
+    }
+    if (receipts.length) return fail(`O recibo do FACEIO para o ID final ${suffix} já foi utilizado.`, 425);
+    return fail(`O Neon ainda não tem recibo para o ID retornado pela câmera (final ${suffix}).`, 425);
   }
+  const id = candidate.fingerprint;
+  const eventWindow = { fingerprint: id, consumedAt: null, receivedAt };
   try {
-    if (!(await faceioRest(config, "checkfacialid", b.facialId))) {
+    if (!(await faceioRest(config, "checkfacialid", candidate.facialId))) {
       return fail("Cadastro não localizado no FACEIO.", 409);
     }
     return await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${c.id} AND "empresaId"=${empresaId} FOR UPDATE`;
       const updated = await tx.colaborador.updateMany({
         where: { ...where, faceioFingerprint: null, faceioDeleting: false, faceioEnrollment: c.faceioEnrollment },
-        data: { faceioFingerprint: id, faceioEncryptedId: encryptId(config, b.facialId, scope), faceioEnrollment: null },
+        data: { faceioFingerprint: id, faceioEncryptedId: encryptId(config, candidate.facialId, scope), faceioEnrollment: null },
       });
       if (!updated.count || Date.now() >= pending.data.started + windowMs) throw new EnrollmentConflict();
       const event = await tx.faceioEnrollmentReceipt.updateMany({ where: eventWindow, data: { consumedAt: new Date() } });
