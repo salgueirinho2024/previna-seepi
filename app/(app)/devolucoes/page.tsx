@@ -1,4 +1,3 @@
-import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState } from "@/components/ui";
@@ -30,7 +29,7 @@ export default async function DevolucoesPage() {
               key={d.id}
               className="flex flex-col gap-1 px-5 py-2 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
             >
-              <Link href={`/colaboradores/${d.colaboradorId}`} className="min-w-0 flex-1 py-2">
+              <a href={`/colaboradores/${d.colaboradorId}`} className="min-w-0 flex-1 py-2">
                 <p className="truncate text-sm font-medium text-ink-800">
                   {d.quantidade}× {d.item.nome} · {d.colaborador.nome}
                 </p>
@@ -38,7 +37,7 @@ export default async function DevolucoesPage() {
                   {d.motivo} · {formatDateTime(d.devolvidoEm)}
                   {d.observacao ? ` · ${d.observacao}` : ""}
                 </p>
-              </Link>
+              </a>
               <div className="shrink-0 self-start sm:self-center">
                 <DevolucaoDeleteButton id={d.id} />
               </div>

@@ -204,7 +204,7 @@ export default async function TreinamentosPage({ searchParams: searchParamsPromi
       ) : (
         <div className="card mb-10 divide-y divide-ink-100">
           {linhasOrdenadas.map((l) => (
-            <Link
+            <a
               key={`${l.colaboradorId}-${l.treinamentoId}`}
               href={`/colaboradores/${l.colaboradorId}?modulo=treinamentos`}
               className="flex flex-col gap-2 px-5 py-4 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between"
@@ -221,7 +221,7 @@ export default async function TreinamentosPage({ searchParams: searchParamsPromi
                   {treinamentoStatusLabel(l.status)}
                 </Badge>
               </div>
-            </Link>
+            </a>
           ))}
         </div>
       )}
@@ -236,7 +236,7 @@ export default async function TreinamentosPage({ searchParams: searchParamsPromi
               key={r.id}
               className="flex flex-col gap-1 px-5 py-2 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
             >
-              <Link href={`/colaboradores/${r.colaboradorId}?modulo=treinamentos`} className="min-w-0 flex-1 py-2">
+              <a href={`/colaboradores/${r.colaboradorId}?modulo=treinamentos`} className="min-w-0 flex-1 py-2">
                 <p className="truncate text-sm font-medium text-ink-800">
                   {r.treinamento.nome} · {r.colaborador.nome}
                 </p>
@@ -245,7 +245,7 @@ export default async function TreinamentosPage({ searchParams: searchParamsPromi
                   {r.instrutor ? ` · ${r.instrutor}` : ""}
                   {r.validoAte ? ` · válido até ${formatDate(r.validoAte)}` : " · não vence"}
                 </p>
-              </Link>
+              </a>
               <div className="shrink-0 self-start sm:self-center">
                 <RealizacaoDeleteButton id={r.id} />
               </div>

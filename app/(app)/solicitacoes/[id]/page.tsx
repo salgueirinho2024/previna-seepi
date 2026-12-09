@@ -52,9 +52,9 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
             <div className="mt-2">
               <FaceioStatus registered={!!solicitacao.colaborador.faceioFingerprint} deleting={solicitacao.colaborador.faceioDeleting} />
               {session.user.role === "admin" && (
-                <Link href={`/colaboradores/${solicitacao.colaboradorId}#cadastro-facial`} className="mt-1 block text-xs underline">
+                <a href={`/colaboradores/${solicitacao.colaboradorId}#cadastro-facial`} className="mt-1 block text-xs underline">
                   Abrir credenciais do colaborador
-                </Link>
+                </a>
               )}
             </div>
           )}

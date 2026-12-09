@@ -77,7 +77,7 @@ export default async function DashboardPage() {
             {avisos.map((a) => {
               const dias = daysUntil(a.proximaTroca);
               return (
-                <Link
+                <a
                   key={a.id}
                   href={`/colaboradores/${a.colaborador.id}`}
                   className="flex flex-col gap-1 py-3 hover:bg-ink-100/40 sm:flex-row sm:items-center sm:justify-between sm:gap-3"
@@ -91,7 +91,7 @@ export default async function DashboardPage() {
                   <Badge className={`shrink-0 self-start sm:self-center ${a.status === "vencida" ? "bg-red-100 text-red-700 dark:bg-red-950/50 dark:text-red-400" : "bg-amber-500/10 text-amber-600 dark:text-amber-400"}`}>
                     {a.status === "vencida" ? `Vencida há ${Math.abs(dias)} dia(s)` : `Vence em ${dias} dia(s)`}
                   </Badge>
-                </Link>
+                </a>
               );
             })}
           </div>

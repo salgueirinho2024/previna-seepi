@@ -73,17 +73,17 @@ export default async function ColaboradorDetalhePage({
             </Link>
           </>
         )}
-        <Link href={`/colaboradores/${colaborador.id}/editar${sufixoModulo}`} className="btn-secondary">
+        <a href={`/colaboradores/${colaborador.id}/editar${sufixoModulo}`} className="btn-secondary">
           Editar
-        </Link>
+        </a>
         {!colaborador.faceioFingerprint && !colaborador.faceTemplate &&
           <DeleteButton action={deleteColaborador.bind(null, colaborador.id, isTreinamentos ? "treinamentos" : "epi")} />}
       </div>
 
       <div className="mb-6">
-        <Link href={outroModuloHref} className="text-sm text-brand-700 hover:underline dark:text-brand-400">
+        <a href={outroModuloHref} className="text-sm text-brand-700 hover:underline dark:text-brand-400">
           {outroModuloLabel} →
-        </Link>
+        </a>
       </div>
 
       {session.user.role === "admin" && (
