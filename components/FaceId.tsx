@@ -4,8 +4,8 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 
 type Widget = {
-  enroll(options: { locale: string }): Promise<{ facialId: string }>;
-  authenticate(options: { locale: string }): Promise<{ facialId: string }>;
+  enroll(options: { locale: string; showAbortBtn: boolean }): Promise<{ facialId: string }>;
+  authenticate(options: { locale: string; showAbortBtn: boolean }): Promise<{ facialId: string }>;
   restartSession(): boolean;
 };
 type WidgetConstructor = new (id: string) => Widget;
@@ -15,6 +15,8 @@ type WidgetWindow = Window & {
   faceIO?: WidgetConstructor;
   previnaFaceioLoad?: Promise<WidgetConstructor>;
   previnaFaceioWidget?: Widget;
+  previnaFaceioBusy?: boolean;
+  previnaFaceioConsumed?: boolean;
 };
 
 function getConstructor(scope: WidgetWindow) {
@@ -45,7 +47,9 @@ function loadWidget(scope: WidgetWindow): Promise<WidgetConstructor> {
   return scope.previnaFaceioLoad;
 }
 
-async function getWidget(appId?: string) {
+class FaceioReloadRequired extends Error {}
+
+async function withWidget<T>(appId: string, operation: (capture: (method: "enroll" | "authenticate") => Promise<{ facialId: string }>) => Promise<T>): Promise<T> {
   if (!appId) throw new Error("O FACEIO não está configurado.");
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("A câmera exige HTTPS e um navegador compatível.");
@@ -57,12 +61,23 @@ async function getWidget(appId?: string) {
   }
 
   const scope = window as WidgetWindow;
-  const Constructor = await loadWidget(scope);
-  if (scope.previnaFaceioWidget && !scope.previnaFaceioWidget.restartSession()) {
-    throw new Error("Recarregue a página para iniciar uma nova sessão de câmera.");
+  if (scope.previnaFaceioBusy) throw new Error("Aguarde a operação de câmera em andamento.");
+
+  scope.previnaFaceioBusy = true;
+  try {
+    const Constructor = await loadWidget(scope);
+    const widget = scope.previnaFaceioWidget ??= new Constructor(appId);
+    if (scope.previnaFaceioConsumed) {
+      if (!widget.restartSession()) throw new FaceioReloadRequired();
+      scope.previnaFaceioConsumed = false;
+    }
+    return await operation((method) => {
+      scope.previnaFaceioConsumed = true;
+      return widget[method]({ locale: "pt", showAbortBtn: true });
+    });
+  } finally {
+    scope.previnaFaceioBusy = false;
   }
-  scope.previnaFaceioWidget ??= new Constructor(appId);
-  return scope.previnaFaceioWidget;
 }
 
 const errors: Record<number, string> = {
@@ -82,7 +97,6 @@ const errors: Record<number, string> = {
   16: "O FACEIO demorou a responder. Tente novamente.",
   17: "Limite temporário de tentativas atingido.",
   19: "Este endereço não está autorizado no console FACEIO.",
-  21: "Já existe uma sessão de câmera. Recarregue a página.",
   22: "A operação da câmera foi cancelada.",
 };
 
@@ -122,6 +136,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
   const [acknowledged, setAcknowledged] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [cameraNeedsReload, setCameraNeedsReload] = useState(false);
   const [candidate, setCandidate] = useState<{ facialId: string; token: string }>();
   const validPin = /^\d{8,12}$/.test(pin);
   const biometric = (action: string, data: object = {}) =>
@@ -133,6 +148,11 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
     try {
       await action();
     } catch (error) {
+      if (error === 21 || error instanceof FaceioReloadRequired) {
+        setCameraNeedsReload(true);
+        setMessage("A sessão do FACEIO precisa ser reiniciada. Use o botão abaixo para abrir uma sessão nova.");
+        return;
+      }
       setMessage(typeof error === "number" ? errors[error] ?? "O FACEIO interrompeu a operação." :
         error instanceof Error ? error.message : "Não foi possível concluir a operação.");
     } finally {
@@ -180,16 +200,14 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
             Confirmo a identificação presencial e a apresentação do aviso de privacidade ao colaborador.
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary" disabled={busy || !validPin || !acknowledged}
-              onClick={() => run(async () => {
-                setCandidate(undefined);
+            <button type="button" className="btn-secondary" disabled={busy || !validPin || !acknowledged || cameraNeedsReload || !!candidate}
+              onClick={() => run(() => withWidget(faceioPublicId, async (capture) => {
                 const { token } = await biometric("begin", { pin, acknowledged });
                 setPin("");
-                const { facialId } = await (await getWidget(faceioPublicId)).enroll({ locale: "pt" });
-                const value = { facialId, token };
-                setCandidate(value);
+                const { facialId } = await capture("enroll");
+                setCandidate({ facialId, token });
                 setMessage("Captura concluída. Confira presencialmente o colaborador e confirme o vínculo.");
-              })}>Cadastrar pela câmera</button>
+              }))}>Cadastrar pela câmera</button>
             {candidate && <button type="button" className="btn-secondary" disabled={busy}
               onClick={() => run(() => finish(candidate))}>Confirmar vínculo FACEIO</button>}
           </div>
@@ -211,16 +229,18 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
         })}>Excluir cadastro facial antigo</button>}
       {!enrollment && faceioPublicId && registered && !deleting && <div className="space-y-2 border-t pt-3">
         <p className="text-sm">A câmera pode testar o cadastro FACEIO. Para confirmar a entrega, assine por PIN.</p>
-        <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(async () => {
-          const { facialId } = await (await getWidget(faceioPublicId)).authenticate({ locale: "pt" });
+        <button type="button" className="btn-secondary" disabled={busy || cameraNeedsReload} onClick={() => run(() => withWidget(faceioPublicId, async (capture) => {
+          const { facialId } = await capture("authenticate");
           await biometric("diagnose", { facialId, entregaId });
           setMessage("O identificador do widget corresponde ao cadastro. A entrega aguarda a assinatura por PIN.");
-        })}>Testar câmera FACEIO</button>
+        }))}>Testar câmera FACEIO</button>
       </div>}
       <p className="text-xs"><a className="underline" href="/privacidade">Política de Privacidade</a>{" · "}
         <a className="underline" href="/termos">Termos de Uso</a></p>
       {busy && <p role="status" className="text-sm">Aguarde…</p>}
       {message && <p role="status" className="text-sm">{message}</p>}
+      {cameraNeedsReload && !candidate && <button type="button" className="btn-secondary"
+        disabled={busy} onClick={() => window.location.reload()}>Reiniciar sessão da câmera</button>}
     </section>
   );
 }
