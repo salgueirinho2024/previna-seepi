@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 5 — testes e consistência
 - Assinatura usa transação e bloqueio da entrega antes da leitura dos itens; depende da aplicação do SQL da etapa 4 para serializar alterações concorrentes. Ainda não testado em PostgreSQL.
 - Validação de vetor e desafio extraída para módulo testável; rejeita vetores nulos, inválidos e desafio expirado ou vinculado a outra entrega/usuário.

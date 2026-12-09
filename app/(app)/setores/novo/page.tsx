@@ -5,10 +5,11 @@ import { SetorForm } from "@/components/SetorForm";
 import { createSetor } from "../actions";
 
 export default async function NovoSetorPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { modulo?: string };
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const modulo = searchParams.modulo === "treinamentos" ? "treinamentos" : "epi";
   const [itens, treinamentos] = await Promise.all([

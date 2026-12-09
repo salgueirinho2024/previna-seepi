@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState, Badge } from "@/components/ui";
 
 export default async function SetoresPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { modulo?: string };
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const setores = await prisma.setor.findMany({
     where: { empresaId: session.user.empresaId },

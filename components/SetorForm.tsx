@@ -2,7 +2,8 @@
 
 import { useState } from "react";
 import Link from "next/link";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { SetorFormState } from "@/app/(app)/setores/actions";
 
 function SubmitButton({ label }: { label: string }) {
@@ -35,7 +36,7 @@ export function SetorForm({
   /** Link para editar a outra metade (EPIs ou treinamentos obrigatórios) deste mesmo setor. */
   outroModuloHref?: string;
 }) {
-  const [state, formAction] = useFormState<SetorFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<SetorFormState, FormData>(action, {});
   const [selecionados, setSelecionados] = useState<Set<string>>(new Set(initial?.itemIds ?? []));
   const [treinamentosSelecionados, setTreinamentosSelecionados] = useState<Set<string>>(
     new Set(initial?.treinamentoIds ?? [])

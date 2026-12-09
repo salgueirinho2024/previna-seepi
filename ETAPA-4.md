@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 4 — controles adicionais
 - Desafios aleatórios de piscada e rotação, vinculados ao token de uso único. O servidor verifica a sequência declarada, não os movimentos reais. Continua piloto, vulnerável a clientes adulterados e vídeos.
 - Aviso de privacidade com confirmação de leitura no cadastro facial; exclusão do vetor e desafio por administrador, preservando assinaturas e PIN. A confirmação de leitura não é base legal nem consentimento presumido.

@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 6 — homologação
 
 Desafios agora vinculados à finalidade (cadastro, comparação ou assinatura), além do usuário e entrega. Desafios anteriores são rejeitados. A prova de vida continua dependente do cliente e não constitui proteção antifraude validada.

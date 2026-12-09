@@ -1,3 +1,4 @@
+import { faceioForCompany } from "@/lib/faceio";
 import { FaceId } from "@/components/FaceId";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -11,12 +12,14 @@ import { CertificadoUploadForm } from "@/components/CertificadoUploadForm";
 import { deleteColaborador } from "../actions";
 
 export default async function ColaboradorDetalhePage({
-  params,
-  searchParams,
+  params: paramsPromise,
+  searchParams: searchParamsPromise,
 }: {
-  params: { id: string };
-  searchParams: { modulo?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const colaborador = await prisma.colaborador.findFirst({
     where: { id: params.id, empresaId: session.user.empresaId },
@@ -73,7 +76,8 @@ export default async function ColaboradorDetalhePage({
         <Link href={`/colaboradores/${colaborador.id}/editar${sufixoModulo}`} className="btn-secondary">
           Editar
         </Link>
-        <DeleteButton action={deleteColaborador.bind(null, colaborador.id, isTreinamentos ? "treinamentos" : "epi")} />
+        {!colaborador.faceioFingerprint && !colaborador.faceTemplate &&
+          <DeleteButton action={deleteColaborador.bind(null, colaborador.id, isTreinamentos ? "treinamentos" : "epi")} />}
       </div>
 
       <div className="mb-6">
@@ -87,7 +91,10 @@ export default async function ColaboradorDetalhePage({
           <h2 className="mb-3 text-lg font-semibold">
             Cadastro facial e assinatura eletrônica
           </h2>
-          <FaceId colaboradorId={colaborador.id} enroll />
+          <FaceId colaboradorId={colaborador.id} enrollment
+            faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
+            hasPin={!!colaborador.signaturePin} registered={!!colaborador.faceioFingerprint}
+            deleting={colaborador.faceioDeleting} legacy={!!colaborador.faceTemplate} />
         </div>
       )}
 

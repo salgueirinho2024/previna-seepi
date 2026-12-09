@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { RealizacaoFormState } from "@/app/(app)/treinamentos/actions";
 
 type Treinamento = {
@@ -48,7 +49,7 @@ export function TreinamentoRealizacaoForm({
   colaboradorIdInicial?: string;
   treinamentoIdInicial?: string;
 }) {
-  const [state, formAction] = useFormState<RealizacaoFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<RealizacaoFormState, FormData>(action, {});
   const [busca, setBusca] = useState("");
   const [selecionados, setSelecionados] = useState<string[]>(
     colaboradores.some((c) => c.id === colaboradorIdInicial) && colaboradorIdInicial ? [colaboradorIdInicial] : []

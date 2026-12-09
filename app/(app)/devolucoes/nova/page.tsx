@@ -5,10 +5,11 @@ import { DevolucaoForm } from "@/components/DevolucaoForm";
 import { registrarDevolucao } from "../actions";
 
 export default async function NovaDevolucaoPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { colaboradorId?: string };
+  searchParams: Promise<{ colaboradorId?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
 
   const colaboradoresRaw = await prisma.colaborador.findMany({

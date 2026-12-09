@@ -11,7 +11,8 @@ import {
 import { PrintButton } from "@/components/PrintButton";
 import { Logo } from "@/components/Logo";
 
-export default async function FichaTreinamentoPage({ params }: { params: { colaboradorId: string } }) {
+export default async function FichaTreinamentoPage({ params: paramsPromise }: { params: Promise<{ colaboradorId: string }> }) {
+  const params = await paramsPromise;
   const session = await requireSession();
 
   const [colaborador, empresa] = await Promise.all([

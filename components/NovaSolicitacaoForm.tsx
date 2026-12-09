@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { SolicitacaoFormState } from "@/app/(app)/solicitacoes/actions";
 import { MOTIVOS_SOLICITACAO } from "@/lib/utils";
 
@@ -31,7 +32,7 @@ export function NovaSolicitacaoForm({
   obrigatoriosPorSetor: SetorObrigatorios;
   colaboradorIdInicial?: string;
 }) {
-  const [state, formAction] = useFormState<SolicitacaoFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<SolicitacaoFormState, FormData>(action, {});
   const [busca, setBusca] = useState("");
   const [colaboradorId, setColaboradorId] = useState(colaboradorIdInicial ?? "");
   const [selecionados, setSelecionados] = useState<Record<string, number>>({});

@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Protótipo de assinatura eletrônica por PIN
 Não é reconhecimento facial, assinatura ICP-Brasil ou garantia de validade jurídica.
 1. Configure EPI_SIGNATURE_SECRET com `openssl rand -hex 32` no ambiente local e Vercel. Preserve a chave em backup seguro.

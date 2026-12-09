@@ -54,6 +54,10 @@ model Unidade {
 
 model Colaborador {
   faceTemplate String?
+  faceioFingerprint String? @unique
+  faceioEncryptedId String?
+  faceioEnrollment String?
+  faceioDeleting Boolean @default(false)
   faceChallenge String?
   signaturePin String?
   signatureLockedUntil DateTime?
@@ -304,4 +308,11 @@ model TreinamentoRealizacao {
   @@index([empresaId])
   @@index([colaboradorId])
   @@index([treinamentoId])
+}
+
+// Identificador pseudonimizado do primeiro evento de cadastro recebido.
+model FaceioEnrollmentReceipt {
+  fingerprint String @id
+  receivedAt DateTime @default(now())
+  consumedAt DateTime?
 }

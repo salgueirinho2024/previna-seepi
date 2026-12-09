@@ -1,14 +1,39 @@
-import {getServerSession} from 'next-auth';
-import {authOptions} from '@/lib/auth';
-import {prisma} from '@/lib/prisma';
-import {pdf,verify} from '@/lib/evidence-pdf.cjs';
-export const runtime='nodejs';
-export const dynamic='force-dynamic';
-export async function GET(_req:Request,{params}:{params:{entregaId:string}}){
- const s=await getServerSession(authOptions);if(!s?.user.empresaId)return new Response('Não autorizado',{status:401});
- const e=await prisma.entrega.findFirst({where:{id:params.entregaId,empresaId:s.user.empresaId,assinado:true},select:{signaturePayload:true,signatureDigest:true,signatureSeal:true}});
- if(!e||!e.signaturePayload||!e.signatureDigest||!verify(e.signaturePayload,e.signatureDigest,e.signatureSeal,process.env.EPI_SIGNATURE_SECRET))return new Response('Registro não validado',{status:404});
- const base=process.env.NEXTAUTH_URL;if(!base)return new Response('Configure NEXTAUTH_URL',{status:503});
- const bytes=pdf(e.signaturePayload,e.signatureDigest,new URL('/validar/'+e.signatureDigest,base).toString());
- return new Response(new Uint8Array(bytes),{headers:{'Content-Type':'application/pdf','Content-Disposition':'attachment; filename="ficha-epi-assinada.pdf"','Cache-Control':'private, no-store','X-Content-Type-Options':'nosniff'}});
+import { getServerSession } from "next-auth";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { pdf, verify } from "@/lib/evidence-pdf.cjs";
+
+export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
+
+export async function GET(req: Request, { params }: { params: Promise<{ entregaId: string }> }) {
+  const { entregaId } = await params;
+  const session = await getServerSession(authOptions);
+  if (!session?.user.empresaId) return new Response("Não autorizado", { status: 401 });
+  const empresaId = session.user.empresaId;
+  const record = await prisma.entrega.findFirst({
+    where: { id: entregaId, empresaId, assinado: true },
+    select: { signaturePayload: true, signatureDigest: true, signatureSeal: true },
+  });
+  if (!record?.signaturePayload || !record.signatureDigest ||
+      !verify(record.signaturePayload, record.signatureDigest, record.signatureSeal, process.env.EPI_SIGNATURE_SECRET)) {
+    return new Response("Registro não validado", { status: 404 });
+  }
+
+  const base = process.env.NEXTAUTH_URL;
+  if (!base) return new Response("Configure NEXTAUTH_URL", { status: 503 });
+  const original = JSON.parse(record.signaturePayload);
+  if (original.empresaId !== empresaId || original.entregaId !== entregaId) {
+    return new Response("Registro não validado", { status: 404 });
+  }
+  const url = new URL("/validar/" + record.signatureDigest, base).toString();
+  const disposition = new URL(req.url).searchParams.get("view") === "print" ? "inline" : "attachment";
+  return new Response(new Uint8Array(pdf(record.signaturePayload, record.signatureDigest, url)), {
+    headers: {
+      "Content-Type": "application/pdf",
+      "Content-Disposition": disposition + '; filename="ficha-epi-assinada.pdf"',
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
 }

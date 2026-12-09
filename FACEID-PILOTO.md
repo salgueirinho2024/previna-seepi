@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # FaceID experimental
 1. Execute npm install (atualiza package-lock.json), npx prisma db push e npm run build.
 2. Configure EPI_SIGNATURE_SECRET com chave aleatória de 32 bytes ou mais e EPI_FACE_PILOT=true em ambiente de teste HTTPS.

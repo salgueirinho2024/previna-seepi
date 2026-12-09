@@ -1,7 +1,8 @@
 "use client";
 
 import { useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { anexarCertificado } from "@/app/(app)/treinamentos/actions";
 
 function SubmitButton() {
@@ -16,7 +17,7 @@ function SubmitButton() {
 /** Formulário compacto para anexar o certificado de um treinamento já registrado. */
 export function CertificadoUploadForm({ realizacaoId }: { realizacaoId: string }) {
   const action = anexarCertificado.bind(null, realizacaoId);
-  const [state, formAction] = useFormState(action, {});
+  const [state, formAction] = useActionState(action, {});
   const [aberto, setAberto] = useState(false);
 
   if (!aberto) {

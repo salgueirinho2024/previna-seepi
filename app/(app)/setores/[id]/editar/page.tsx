@@ -7,12 +7,14 @@ import { DeleteButton } from "@/components/DeleteButton";
 import { updateSetor, deleteSetor } from "../../actions";
 
 export default async function EditarSetorPage({
-  params,
-  searchParams,
+  params: paramsPromise,
+  searchParams: searchParamsPromise,
 }: {
-  params: { id: string };
-  searchParams: { modulo?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const modulo = searchParams.modulo === "treinamentos" ? "treinamentos" : "epi";
   const [setor, itens, treinamentos] = await Promise.all([

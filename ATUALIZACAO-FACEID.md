@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Atualização experimental
 - Assinatura facial + PIN vinculada à entrega, com desafio de uso único vinculado à entrega e evidência de comparação no registro selado.
 - QR local, sem serviço externo, e validação pública de SHA-256/HMAC sem divulgar dados pessoais.

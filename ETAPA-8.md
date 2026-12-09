@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 8 — tratamento de biometria corrompida
 - Validação do formato do envelope AES-GCM e limite de tamanho antes da descriptografia.
 - Falhas de autenticação, chave, contexto ou JSON retornam erro controlado, sem aceitar o rosto.

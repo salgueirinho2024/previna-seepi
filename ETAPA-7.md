@@ -1,3 +1,5 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 7 — robustez das credenciais
 - Validação de PIN centralizada, rejeitando hashes corrompidos sem erro de tamanho em timingSafeEqual.
 - Rejeição de vetores esparsos, vetores armazenados inválidos e distâncias não finitas.

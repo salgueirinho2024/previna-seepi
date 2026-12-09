@@ -3,7 +3,8 @@ import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
 /** Serve o certificado de treinamento armazenado como bytes no banco (Neon). */
-export async function GET(_req: Request, { params }: { params: { id: string } }) {
+export async function GET(_req: Request, { params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const session = await requireSession();
 
   const realizacao = await prisma.treinamentoRealizacao.findFirst({

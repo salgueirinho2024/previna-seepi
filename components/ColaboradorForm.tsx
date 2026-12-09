@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { ColaboradorFormState } from "@/app/(app)/colaboradores/actions";
 
 function SubmitButton({ label }: { label: string }) {
@@ -38,7 +39,7 @@ export function ColaboradorForm({
   submitLabel?: string;
   modulo?: "epi" | "treinamentos";
 }) {
-  const [state, formAction] = useFormState<ColaboradorFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<ColaboradorFormState, FormData>(action, {});
 
   return (
     <form action={formAction} className="card space-y-5 p-6">

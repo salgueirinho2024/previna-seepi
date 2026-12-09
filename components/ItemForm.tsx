@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { ItemFormState } from "@/app/(app)/inventario/actions";
 
 function SubmitButton({ label }: { label: string }) {
@@ -34,7 +35,7 @@ export function ItemForm({
   initial?: ItemInitial;
   submitLabel?: string;
 }) {
-  const [state, formAction] = useFormState<ItemFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<ItemFormState, FormData>(action, {});
 
   return (
     <form action={formAction} className="card space-y-5 p-6">

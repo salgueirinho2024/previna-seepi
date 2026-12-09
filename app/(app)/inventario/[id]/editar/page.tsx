@@ -6,7 +6,8 @@ import { ItemForm } from "@/components/ItemForm";
 import { DeleteButton } from "@/components/DeleteButton";
 import { updateItem, deleteItem } from "../../actions";
 
-export default async function EditarItemPage({ params }: { params: { id: string } }) {
+export default async function EditarItemPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const session = await requireSession();
   const item = await prisma.itemEPI.findFirst({
     where: { id: params.id, empresaId: session.user.empresaId },

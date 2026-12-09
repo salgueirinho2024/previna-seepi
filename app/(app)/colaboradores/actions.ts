@@ -71,7 +71,10 @@ export async function deleteColaborador(id: string, modulo?: string) {
   "use server";
   const session = await requireSession();
   await prisma.colaborador.deleteMany({
-    where: { id, empresaId: session.user.empresaId, entregas: { none: { signaturePayload: { not: null } } } },
+    where: {
+      id, empresaId: session.user.empresaId, faceioFingerprint: null, faceTemplate: null,
+      entregas: { none: { signaturePayload: { not: null } } },
+    },
   });
   revalidatePath("/colaboradores");
   redirect(`/colaboradores${modulo === "treinamentos" ? "?modulo=treinamentos" : ""}`);

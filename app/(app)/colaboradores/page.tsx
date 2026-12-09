@@ -4,10 +4,11 @@ import { prisma } from "@/lib/prisma";
 import { PageHeader, EmptyState } from "@/components/ui";
 
 export default async function ColaboradoresPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { modulo?: string };
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const colaboradores = await prisma.colaborador.findMany({
     where: { empresaId: session.user.empresaId },

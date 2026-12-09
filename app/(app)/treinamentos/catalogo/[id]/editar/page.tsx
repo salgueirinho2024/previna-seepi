@@ -6,7 +6,8 @@ import { TreinamentoForm } from "@/components/TreinamentoForm";
 import { DeleteButton } from "@/components/DeleteButton";
 import { atualizarTreinamento, excluirTreinamento } from "../../../actions";
 
-export default async function EditarTreinamentoPage({ params }: { params: { id: string } }) {
+export default async function EditarTreinamentoPage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const session = await requireSession();
   const treinamento = await prisma.treinamentoCatalogo.findFirst({
     where: { id: params.id, empresaId: session.user.empresaId },

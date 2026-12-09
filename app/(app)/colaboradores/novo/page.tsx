@@ -5,10 +5,11 @@ import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 
 export default async function NovoColaboradorPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { modulo?: string };
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const [unidades, setores] = await Promise.all([
     prisma.unidade.findMany({ where: { empresaId: session.user.empresaId }, orderBy: { nome: "asc" } }),

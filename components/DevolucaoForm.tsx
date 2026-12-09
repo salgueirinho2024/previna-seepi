@@ -1,7 +1,8 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { DevolucaoFormState } from "@/app/(app)/devolucoes/actions";
 import { MOTIVOS_DEVOLUCAO } from "@/lib/utils";
 
@@ -38,7 +39,7 @@ export function DevolucaoForm({
   colaboradores: Colaborador[];
   colaboradorIdInicial?: string;
 }) {
-  const [state, formAction] = useFormState<DevolucaoFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<DevolucaoFormState, FormData>(action, {});
   const [busca, setBusca] = useState("");
   const [colaboradorId, setColaboradorId] = useState(colaboradorIdInicial ?? "");
   const [itemEscolhido, setItemEscolhido] = useState<ItemEntregue | null>(null);

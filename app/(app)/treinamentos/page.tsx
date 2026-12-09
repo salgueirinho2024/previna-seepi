@@ -14,7 +14,8 @@ import {
 import { RealizacaoDeleteButton } from "@/components/RealizacaoDeleteButton";
 import { DiasAvisoTreinamentoForm } from "@/components/ConfiguracoesForm";
 
-export default async function TreinamentosPage({ searchParams }: { searchParams: { registrados?: string; existentes?: string } }) {
+export default async function TreinamentosPage({ searchParams: searchParamsPromise }: { searchParams: Promise<{ registrados?: string; existentes?: string }> }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 

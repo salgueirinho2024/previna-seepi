@@ -6,12 +6,14 @@ import { ColaboradorForm } from "@/components/ColaboradorForm";
 import { updateColaborador } from "../../actions";
 
 export default async function EditarColaboradorPage({
-  params,
-  searchParams,
+  params: paramsPromise,
+  searchParams: searchParamsPromise,
 }: {
-  params: { id: string };
-  searchParams: { modulo?: string };
+  params: Promise<{ id: string }>;
+  searchParams: Promise<{ modulo?: string }>;
 }) {
+  const params = await paramsPromise;
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const [colaborador, unidades, setores] = await Promise.all([
     prisma.colaborador.findFirst({ where: { id: params.id, empresaId: session.user.empresaId } }),

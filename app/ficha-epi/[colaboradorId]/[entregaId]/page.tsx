@@ -1,9 +1,10 @@
 import FichaEpi from "../../FichaEpi";
 
-export default function FichaEntregaEpiPage({
-  params,
+export default async function FichaEntregaEpiPage({
+  params: paramsPromise,
 }: {
-  params: { colaboradorId: string; entregaId: string };
+  params: Promise<{ colaboradorId: string; entregaId: string }>;
 }) {
+  const params = await paramsPromise;
   return <FichaEpi colaboradorId={params.colaboradorId} entregaId={params.entregaId} />;
 }

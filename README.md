@@ -1,3 +1,5 @@
+> **Atualização de assinaturas.** Consulte [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md) para migração, ambiente, webhook e homologação. Os relatórios anteriores do FaceID são históricos.
+
 # Previna-Se · Gestão de EPI
 
 Sistema multi-empresa (multi-tenant) de controle de entrega e estoque de EPIs, com

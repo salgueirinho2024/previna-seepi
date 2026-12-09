@@ -1,33 +1,202 @@
-'use client';
-import {useState,useRef,useEffect} from 'react';
-import {useRouter} from 'next/navigation';
-export function FaceId({colaboradorId,entregaId,enroll=false}:{colaboradorId:string;entregaId?:string;enroll?:boolean}) {
- const [privacy,setPrivacy]=useState(false);
- const [pin,setPin]=useState(''),[accept,setAccept]=useState(false),[message,setMessage]=useState(''),[busy,setBusy]=useState(false),[camera,setCamera]=useState(false);
- const video=useRef<HTMLVideoElement>(null),stream=useRef<MediaStream|null>(null); const router=useRouter();
- useEffect(()=>()=>stream.current?.getTracks().forEach(t=>t.stop()),[]);
- async function start(){setMessage('Solicitando acesso à câmera...');setBusy(true);try{
- if(!window.isSecureContext||!navigator.mediaDevices?.getUserMedia)throw Error('A câmera exige HTTPS e um navegador compatível.');
- stream.current?.getTracks().forEach(t=>t.stop());
- stream.current=await navigator.mediaDevices.getUserMedia({video:{facingMode:{ideal:'user'},width:{ideal:640},height:{ideal:480}},audio:false});
- const v=video.current;if(!v)throw Error('Elemento de vídeo indisponível.');v.srcObject=stream.current;setCamera(true);
- await v.play();await new Promise<void>((resolve,reject)=>{const deadline=Date.now()+10000;const check=()=>{if(v.readyState>=2&&v.videoWidth>0)resolve();else if(Date.now()>deadline)reject(Error('A câmera não enviou imagens.'));else setTimeout(check,100);};check();});setMessage('Câmera pronta. Posicione o rosto e confirme.');
- }catch(e){stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;setCamera(false);const name=e instanceof Error?e.name:'';setMessage(name==='NotAllowedError'?'Permita a câmera nas configurações do navegador.':name==='NotFoundError'?'Nenhuma câmera encontrada.':name==='NotReadableError'?'Câmera ocupada ou indisponível. Feche outros aplicativos.':e instanceof Error?e.message:'Falha ao abrir câmera.');}finally{setBusy(false);}}
- async function submit(){setBusy(true);try{
- setMessage('Carregando modelos de reconhecimento facial...'); const face=await import('@vladmandic/face-api'); const base='https://cdn.jsdelivr.net/npm/@vladmandic/face-api@1.7.15/model';
- await Promise.all([face.nets.tinyFaceDetector.loadFromUri(base),face.nets.faceLandmark68Net.loadFromUri(base),face.nets.faceRecognitionNet.loadFromUri(base)]);
- const challenge=await fetch('/api/faceid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'challenge',purpose:enroll?'enrollFace':'signFace',colaboradorId,pin,entregaId})}); const ch=await challenge.json();if(!challenge.ok)throw Error(ch.error);
- const capture=async()=>{if(!video.current)throw Error('Câmera indisponível');const faces=await face.detectAllFaces(video.current,new face.TinyFaceDetectorOptions()).withFaceLandmarks().withFaceDescriptors();if(faces.length!==1)throw Error('Mantenha somente um rosto visível.');return faces[0];};
- setMessage('Posicione apenas um rosto no centro da imagem.'); const first=await capture();const ratio=(p:any[])=> (Math.hypot(p[1].x-p[5].x,p[1].y-p[5].y)+Math.hypot(p[2].x-p[4].x,p[2].y-p[4].y))/(2*Math.hypot(p[0].x-p[3].x,p[0].y-p[3].y));
- const eye=(f:typeof first)=>(ratio(f.landmarks.getLeftEye())+ratio(f.landmarks.getRightEye()))/2;
- const baseline=eye(first);if(baseline<0.18)throw Error('Abra os olhos antes de iniciar.');const yaw=(f:typeof first)=>{const n=f.landmarks.getNose()[3],l=f.landmarks.getLeftEye()[0],r=f.landmarks.getRightEye()[3];return (n.x-(l.x+r.x)/2)/Math.max(1,Math.hypot(r.x-l.x,r.y-l.y));};
- const initialYaw=yaw(first);const completed:string[]=[];
- for(const step of ch.steps){setMessage(step==='blink'?'Pisque e abra os olhos.':'Vire o rosto para um lado e volte ao centro.');let moved=false,passed=false;
- for(let i=0;i<55;i++){await new Promise(r=>setTimeout(r,180));const f=await capture();if(face.euclideanDistance(first.descriptor,f.descriptor)>0.55)throw Error('Rosto mudou durante a verificação.');const v=step==='blink'?eye(f):Math.abs(yaw(f)-initialYaw);if(step==='blink'?v<baseline*0.65:v>0.13)moved=true;if(moved&&(step==='blink'?v>baseline*0.85:v<0.06)){passed=true;break;}}
- if(!passed)throw Error('Desafio não concluído. Tente novamente.');completed.push(step);}
+"use client";
 
- const r=await fetch('/api/faceid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:enroll?'enrollFace':'signFace',colaboradorId,entregaId,pin,accept,descriptor:Array.from(first.descriptor),challenge:ch.token,steps:completed,privacyAcknowledged:privacy})});const d=await r.json();if(!r.ok)throw Error(d.error);setMessage(enroll?'Biometria experimental cadastrada.':'Entrega assinada por PIN e comparação facial experimental.');setPin('');router.refresh();
- }catch(e){setMessage(e instanceof Error?e.message:'Falha na verificação.');}finally{stream.current?.getTracks().forEach(t=>t.stop());stream.current=null;setCamera(false);setBusy(false);}}
- async function pinOnly(){setBusy(true);try{const r=await fetch('/api/faceid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:enroll?'enroll':'sign',colaboradorId,entregaId,pin,accept})});const d=await r.json();setMessage(d.error||(enroll?'PIN cadastrado. Digite-o novamente para cadastrar o rosto.':'Entrega assinada por PIN.'));if(r.ok){setPin('');router.refresh();}}catch(e){setMessage(e instanceof Error?e.message:'Falha na comunicação.');}finally{setBusy(false);}}
- return <section className="card p-4 my-4 print:hidden"><h2 className="font-bold">Previna-se FaceID — piloto</h2><p>Cadastro e comparação facial experimental. A prova de vida por desafios aleatórios não é resistente a vídeos ou adulteração do navegador.</p><p className="text-xs my-2">A câmera é usada para gerar um vetor facial para comparação. O vetor cadastrado é armazenado criptografado; o vídeo não é enviado por este fluxo. Você pode utilizar somente o PIN. Solicite informações sobre retenção e direitos ao responsável pela empresa.</p>{enroll&&<label className="block"><input type="checkbox" checked={privacy} onChange={e=>setPrivacy(e.target.checked)}/> Li o aviso de privacidade. A biometria é opcional. Para cadastrar o rosto, primeiro cadastre um PIN individual.</label>}<video ref={video} muted autoPlay playsInline className="w-full max-w-sm rounded" style={{visibility:camera?'visible':'hidden',height:camera?'auto':0}}/><button type="button" onClick={start} disabled={camera||busy}>Ativar câmera</button><input className="border rounded p-2 my-2" type="password" inputMode="numeric" autoComplete="off" placeholder="PIN de 8 a 12 dígitos" value={pin} onChange={e=>setPin(e.target.value)} maxLength={12}/>{!enroll&&<label className="block"><input type="checkbox" checked={accept} onChange={e=>setAccept(e.target.checked)}/> Confirmo que recebi os EPIs discriminados nesta entrega.</label>}<div className="flex gap-2 flex-wrap"><button type="button" className="btn-primary" disabled={!camera||busy||(enroll&&!privacy)||(!enroll&&!accept)||!/^[0-9]{8,12}$/.test(pin)} onClick={submit}>{enroll?'Cadastrar rosto':'Assinar com rosto e PIN (piloto)'}</button><button type="button" disabled={busy||!/^[0-9]{8,12}$/.test(pin)||(!enroll&&!accept)} onClick={pinOnly}>{enroll?'Cadastrar PIN':'Assinar somente por PIN'}</button></div>{enroll&&<button type="button" disabled={busy||!/^[0-9]{8,12}$/.test(pin)} onClick={async()=>{if(!window.confirm('Excluir o cadastro facial? As assinaturas anteriores serão preservadas.'))return;setBusy(true);try{const r=await fetch('/api/faceid',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'eraseFace',colaboradorId,pin})});const d=await r.json();setMessage(r.ok?'Cadastro facial excluído.':d.error);}finally{setBusy(false);}}}>Excluir cadastro facial (administrador)</button>}<p role="status">{message}</p></section>;
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+
+type Widget = {
+  enroll(options: { locale: string }): Promise<{ facialId: string }>;
+  authenticate(options: { locale: string }): Promise<{ facialId: string }>;
+  restartSession(): boolean;
+};
+type WidgetWindow = Window & { faceIO?: new (id: string) => Widget };
+let widgetLoad: Promise<void> | undefined;
+let widget: Widget | undefined;
+
+async function getWidget(appId?: string) {
+  const windowWithSdk = window as WidgetWindow;
+  if (!appId) throw new Error("O FACEIO não está configurado.");
+  if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+    throw new Error("A câmera exige HTTPS e um navegador compatível.");
+  }
+  if (!windowWithSdk.faceIO) {
+    widgetLoad ??= new Promise<void>((resolve, reject) => {
+      const script = document.createElement("script");
+      const fail = () => {
+        clearTimeout(timeout);
+        script.remove();
+        widgetLoad = undefined;
+        reject(new Error("Não foi possível carregar a câmera do FACEIO."));
+      };
+      const timeout = window.setTimeout(fail, 8000);
+      script.src = "https://cdn.faceio.net/fio.js";
+      script.async = true;
+      script.onload = () => {
+        if (!windowWithSdk.faceIO) {
+          fail();
+          return;
+        }
+        clearTimeout(timeout);
+        resolve();
+      };
+      script.onerror = fail;
+      document.body.appendChild(script);
+    });
+    await widgetLoad;
+  }
+  if (!windowWithSdk.faceIO) throw new Error("Widget FACEIO indisponível.");
+  if (widget && !widget.restartSession()) {
+    throw new Error("Recarregue a página para iniciar uma nova sessão de câmera.");
+  }
+  widget ??= new windowWithSdk.faceIO(appId);
+  return widget;
+}
+
+const errors: Record<number, string> = {
+  1: "Autorize a câmera no navegador para utilizar o FACEIO.",
+  2: "Nenhum rosto detectado. Ajuste a iluminação e o enquadramento.",
+  3: "O FACEIO não reconheceu o rosto.",
+  4: "Mantenha apenas uma pessoa no enquadramento.",
+  5: "Este rosto já está cadastrado no FACEIO.",
+  6: "O cadastro foi bloqueado pela configuração de idade do FACEIO.",
+  7: "O FACEIO detectou uma tentativa de apresentação suspeita.",
+  10: "PIN do FACEIO incorreto.",
+  12: "Aplicação FACEIO indisponível. Verifique a configuração no console.",
+  8: "As capturas não coincidiram. Confira o enquadramento e tente novamente.",
+  9: "Falha de rede. Verifique a conexão e tente novamente.",
+  13: "O aviso do FACEIO precisa ser lido para continuar o cadastro.",
+  14: "A câmera ainda está inicializando. Tente novamente.",
+  16: "O FACEIO demorou a responder. Tente novamente.",
+  17: "Limite temporário de tentativas atingido.",
+  19: "Este endereço não está autorizado no console FACEIO.",
+  21: "Já existe uma sessão de câmera. Recarregue a página.",
+  22: "A operação da câmera foi cancelada.",
+};
+
+async function request(path: string, data: object) {
+  const response = await fetch(path, {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(data),
+  });
+  const result = await response.json().catch(() => null);
+  if (!response.ok) throw new Error(result?.error ?? "Falha de comunicação. Tente novamente.");
+  return result;
+}
+
+export function FaceId({ colaboradorId, entregaId, enrollment, review, term, faceioPublicId, registered, deleting, legacy, hasPin }: {
+  colaboradorId: string;
+  entregaId?: string;
+  enrollment?: boolean;
+  review?: string;
+  term?: string;
+  faceioPublicId?: string;
+  registered?: boolean;
+  deleting?: boolean;
+  legacy?: boolean;
+  hasPin?: boolean;
+}) {
+  const router = useRouter();
+  const [pin, setPin] = useState("");
+  const [accept, setAccept] = useState(false);
+  const [acknowledged, setAcknowledged] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+  const [candidate, setCandidate] = useState<{ facialId: string; token: string }>();
+  const validPin = /^\d{8,12}$/.test(pin);
+  const biometric = (action: string, data: object = {}) =>
+    request("/api/faceio/cadastro", { action, colaboradorId, ...data });
+
+  async function run(action: () => Promise<void>) {
+    setBusy(true);
+    setMessage("");
+    try {
+      await action();
+    } catch (error) {
+      setMessage(typeof error === "number" ? errors[error] ?? "O FACEIO interrompeu a operação." :
+        error instanceof Error ? error.message : "Não foi possível concluir a operação.");
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function finish(value: NonNullable<typeof candidate>) {
+    await biometric("finish", value);
+    setCandidate(undefined);
+    setMessage("Cadastro supervisionado vinculado ao colaborador.");
+    router.refresh();
+  }
+
+  return (
+    <section className="card my-4 space-y-3 p-4 print:hidden">
+      <h2 className="font-bold">{enrollment ? "Credenciais do colaborador" : "Confirmar recebimento"}</h2>
+      {enrollment && <p className="text-sm">{hasPin ? "PIN individual cadastrado." : "Peça ao colaborador para definir e digitar seu PIN em particular."}</p>}
+      {!enrollment && <p className="text-sm">Confira os itens da ficha. Você também pode imprimir, assinar à mão e entregar a ficha ao responsável.</p>}
+      {(!enrollment || !hasPin || (faceioPublicId && !registered)) && (
+        <label className="block text-sm">
+          PIN individual · 8 a 12 dígitos
+          <input className="input mt-1 block max-w-xs" type="password" inputMode="numeric"
+            autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value)} maxLength={12} disabled={busy} />
+        </label>
+      )}
+      {!enrollment && <label className="flex gap-2 text-sm">
+        <input type="checkbox" checked={accept} onChange={(event) => setAccept(event.target.checked)} disabled={busy} />
+        {term}
+      </label>}
+      {(!enrollment || !hasPin) && <button type="button" className="btn-primary"
+        disabled={busy || !validPin || (!enrollment && (!accept || !review))}
+        onClick={() => run(async () => {
+          await request("/api/faceid", { action: enrollment ? "enroll" : "sign", colaboradorId, entregaId, pin, accept, review });
+          setPin("");
+          setMessage(enrollment ? "PIN cadastrado." : "Entrega assinada por PIN.");
+          router.refresh();
+        })}>{enrollment ? "Cadastrar PIN" : "Assinar por PIN"}</button>}
+      {enrollment && faceioPublicId && !registered && hasPin && (
+        <div className="space-y-2 border-t pt-3">
+          <p className="text-sm">Cadastro FACEIO supervisionado. O responsável deve conferir presencialmente quem será cadastrado.</p>
+          <label className="flex gap-2 text-sm">
+            <input type="checkbox" checked={acknowledged} onChange={(event) => setAcknowledged(event.target.checked)} disabled={busy} />
+            Confirmo a identificação presencial e a apresentação do aviso de privacidade ao colaborador.
+          </label>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className="btn-secondary" disabled={busy || !validPin || !acknowledged}
+              onClick={() => run(async () => {
+                setCandidate(undefined);
+                const { token } = await biometric("begin", { pin, acknowledged });
+                setPin("");
+                const { facialId } = await (await getWidget(faceioPublicId)).enroll({ locale: "pt" });
+                const value = { facialId, token };
+                setCandidate(value);
+                setMessage("Captura concluída. Confira presencialmente o colaborador e confirme o vínculo.");
+              })}>Cadastrar pela câmera</button>
+            {candidate && <button type="button" className="btn-secondary" disabled={busy}
+              onClick={() => run(() => finish(candidate))}>Confirmar vínculo FACEIO</button>}
+          </div>
+        </div>
+      )}
+      {enrollment && registered && <button type="button" className="btn-secondary" disabled={busy}
+        onClick={() => run(async () => {
+          if (!window.confirm("Solicitar a exclusão do cadastro facial no FACEIO?")) return;
+          await biometric("delete");
+          setMessage("Cadastro FACEIO removido.");
+          router.refresh();
+        })}>{deleting ? "Retomar exclusão FACEIO" : "Excluir cadastro FACEIO"}</button>}
+      {enrollment && legacy && <button type="button" className="btn-secondary" disabled={busy}
+        onClick={() => run(async () => {
+          if (!window.confirm("Excluir o cadastro facial experimental antigo?")) return;
+          await biometric("deleteLegacy");
+          setMessage("Cadastro experimental removido.");
+          router.refresh();
+        })}>Excluir cadastro facial antigo</button>}
+      {!enrollment && faceioPublicId && registered && <div className="space-y-2 border-t pt-3">
+        <p className="text-sm">A câmera pode testar o cadastro FACEIO. Para confirmar a entrega, assine por PIN.</p>
+        <button type="button" className="btn-secondary" disabled={busy} onClick={() => run(async () => {
+          const { facialId } = await (await getWidget(faceioPublicId)).authenticate({ locale: "pt" });
+          await biometric("diagnose", { facialId, entregaId });
+          setMessage("O identificador do widget corresponde ao cadastro. A entrega aguarda a assinatura por PIN.");
+        })}>Testar câmera FACEIO</button>
+      </div>}
+      <p className="text-xs"><a className="underline" href="/privacidade">Política de Privacidade</a>{" · "}
+        <a className="underline" href="/termos">Termos de Uso</a></p>
+      {busy && <p role="status" className="text-sm">Aguarde…</p>}
+      {message && <p role="status" className="text-sm">{message}</p>}
+    </section>
+  );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { anexarFichaAssinada, type FichaAssinadaFormState } from "@/app/(app)/solicitacoes/actions";
 
 function SalvarFicha({ substituir }: { substituir: boolean }) {
@@ -13,7 +14,7 @@ function SalvarFicha({ substituir }: { substituir: boolean }) {
 }
 
 export function FichaEpiAssinadaForm({ entregaId, nome }: { entregaId: string; nome?: string }) {
-  const [state, action] = useFormState<FichaAssinadaFormState, FormData>(
+  const [state, action] = useActionState<FichaAssinadaFormState, FormData>(
     anexarFichaAssinada.bind(null, entregaId), {}
   );
 

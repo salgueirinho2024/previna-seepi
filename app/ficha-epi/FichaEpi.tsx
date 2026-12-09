@@ -1,10 +1,12 @@
 import { SignatureQr } from "@/components/SignatureQr";
+import { faceioForCompany } from "@/lib/faceio";
 import { FaceId } from "@/components/FaceId";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { formatDate } from "@/lib/utils";
 import { PrintButton } from "@/components/PrintButton";
+import { receipt, receiptTerm, reviewSeal } from "@/lib/receipt";
 import { Logo } from "@/components/Logo";
 
 export default async function FichaEpi({
@@ -23,13 +25,19 @@ export default async function FichaEpi({
       setor: true,
       empresa: true,
       entregas: {
-        where: { id: entregaId },
+        where: { id: entregaId, empresaId: session.user.empresaId },
         include: { itens: { include: { item: true } } },
         orderBy: { entregueEm: "asc" },
       },
     },
   });
   if (!colaborador || (entregaId && colaborador.entregas.length === 0)) notFound();
+
+  const entrega = entregaId ? colaborador.entregas[0] : undefined;
+  const secret = process.env.EPI_SIGNATURE_SECRET;
+  const review = entrega && !entrega.assinado && secret && secret.length >= 32
+    ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador), session.user.id, secret)
+    : undefined;
 
   // Uma linha por item entregue, na ordem cronológica das entregas.
   const linhas = colaborador.entregas.flatMap((entrega) =>
@@ -46,7 +54,9 @@ export default async function FichaEpi({
     <div className="mx-auto max-w-4xl px-3 py-6 sm:px-6 sm:py-8 print:px-0 print:py-0">
       <div className="mb-6 flex items-center justify-between print:hidden">
         <Logo size={26} />
-        <PrintButton />
+        {entregaId && entrega?.signaturePayload
+          ? <a className="btn-secondary" href={`/api/assinatura-pdf/${entregaId}?view=print`} target="_blank" rel="noopener noreferrer">Abrir original para imprimir</a>
+          : <PrintButton />}
         {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>Baixar PDF assinado</a>}
       </div>
 
@@ -139,8 +149,10 @@ export default async function FichaEpi({
         </table>
         </div>
 
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 text-xs break-all"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Registro eletrônico preservado no sistema. Consulte a autenticidade pelo QR Code.</p></div>}
-        {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId}/>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Use o PDF assinado para imprimir a versão original. O QR consulta a integridade do registro.</p></div>}
+        {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
+          faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
+          registered={!!colaborador.faceioFingerprint && !colaborador.faceioDeleting} />}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
           <p>

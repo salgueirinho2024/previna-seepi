@@ -1,0 +1,158 @@
+import { getServerSession } from "next-auth";
+import { NextResponse } from "next/server";
+import { randomBytes } from "node:crypto";
+import { Prisma } from "@prisma/client";
+import { z } from "zod";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { verifyPin } from "@/lib/pin.cjs";
+import { decryptId, encryptId, equal, facialIdSchema, faceioConfig, faceioRest, fingerprint } from "@/lib/faceio";
+
+export const runtime = "nodejs";
+const base = z.object({ colaboradorId: z.string().min(1).max(128) });
+const pin = z.string().regex(/^\d{8,12}$/);
+const body = z.discriminatedUnion("action", [
+  base.extend({ action: z.literal("begin"), pin, acknowledged: z.literal(true) }),
+  base.extend({ action: z.literal("finish"), facialId: facialIdSchema, token: z.string().regex(/^[0-9a-f]{64}$/) }),
+  base.extend({ action: z.literal("delete") }),
+  base.extend({ action: z.literal("deleteLegacy") }),
+  base.extend({ action: z.literal("diagnose"), facialId: facialIdSchema, entregaId: z.string().min(1).max(128) }),
+]);
+const enrollmentSchema = z.object({ token: z.string(), operator: z.string(), started: z.number() });
+const windowMs = 5 * 60_000;
+const fail = (error: string, status = 400) => NextResponse.json({ error }, { status });
+const ok = () => NextResponse.json({ ok: true });
+
+export async function POST(req: Request) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user.empresaId) return fail("Sessão expirada.", 401);
+  const origin = req.headers.get("origin");
+  if (!origin || (origin !== new URL(req.url).origin && origin !== process.env.NEXTAUTH_URL)) {
+    return fail("Origem inválida.", 403);
+  }
+  const parsed = body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) return fail("Dados do cadastro inválidos.");
+  const b = parsed.data;
+  const { id: operator, empresaId } = session.user;
+  const current = await prisma.user.findFirst({ where: { id: operator, empresaId }, select: { role: true } });
+  if (!current || (b.action !== "diagnose" && current.role !== "admin")) return fail("Acesso restrito.", 403);
+  const where = { id: b.colaboradorId, empresaId };
+  const c = await prisma.colaborador.findFirst({
+    where,
+    select: { id: true, faceioFingerprint: true, faceioEncryptedId: true, faceioEnrollment: true, faceioDeleting: true },
+  });
+  if (!c) return fail("Colaborador não encontrado.", 404);
+
+  if (b.action === "deleteLegacy") {
+    await prisma.colaborador.updateMany({ where, data: { faceTemplate: null, faceChallenge: null } });
+    return ok();
+  }
+
+  const config = faceioConfig();
+  if (!config || process.env.EPI_FACEIO_EMPRESA_ID !== empresaId ||
+      (b.action !== "delete" && process.env.EPI_FACEIO_ENABLED !== "true")) {
+    return fail("FACEIO indisponível. Utilize o PIN ou a ficha impressa.", 503);
+  }
+  const scope = [empresaId, c.id];
+
+  if (b.action === "diagnose") {
+    const entrega = await prisma.entrega.findFirst({
+      where: { id: b.entregaId, empresaId, colaboradorId: c.id, assinado: false },
+      select: { id: true },
+    });
+    if (!entrega || c.faceioDeleting || !c.faceioFingerprint ||
+        !equal(c.faceioFingerprint, fingerprint(config, b.facialId))) {
+      return fail("O resultado do widget não corresponde ao cadastro disponível para esta entrega.", 409);
+    }
+    return NextResponse.json({ ok: true, signed: false });
+  }
+
+  if (b.action === "begin") {
+    return prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${c.id} AND "empresaId"=${empresaId} FOR UPDATE`;
+      const fresh = await tx.colaborador.findFirst({ where });
+      if (!fresh || fresh.faceioFingerprint || fresh.faceioDeleting) return fail("Já existe um cadastro facial ativo ou em exclusão.", 409);
+      if (fresh.signatureLockedUntil && fresh.signatureLockedUntil > new Date()) return fail("Aguarde um minuto para tentar novamente.", 429);
+      if (!verifyPin(b.pin, fresh.signaturePin)) {
+        await tx.colaborador.update({ where: { id: c.id }, data: { signatureLockedUntil: new Date(Date.now() + 60_000) } });
+        return fail("PIN inválido ou ainda não cadastrado.", 403);
+      }
+      const token = randomBytes(32).toString("hex");
+      await tx.colaborador.update({
+        where: { id: c.id },
+        data: { faceioEnrollment: JSON.stringify({ token, operator, started: Date.now() }) },
+      });
+      return NextResponse.json({ token });
+    });
+  }
+
+  if (b.action === "delete") {
+    if (!c.faceioEncryptedId || !c.faceioFingerprint) return fail("Cadastro FACEIO inexistente.", 404);
+    // A marcação permanece após falha remota. A mesma exclusão pode ser retomada.
+    const marked = await prisma.colaborador.updateMany({
+      where: { ...where, faceioFingerprint: c.faceioFingerprint },
+      data: { faceioDeleting: true },
+    });
+    if (!marked.count) return fail("O cadastro mudou. Atualize a página.", 409);
+    try {
+      const id = decryptId(config, c.faceioEncryptedId, scope);
+      if (!equal(c.faceioFingerprint, fingerprint(config, id))) return fail("Referência biométrica inconsistente.", 409);
+      if ((await faceioRest(config, "checkfacialid", id)) && !(await faceioRest(config, "deletefacialid", id))) {
+        return fail("O FACEIO não confirmou a exclusão. Tente novamente.", 502);
+      }
+      await prisma.colaborador.updateMany({
+        where: { ...where, faceioFingerprint: c.faceioFingerprint, faceioDeleting: true },
+        data: { faceioFingerprint: null, faceioEncryptedId: null, faceioEnrollment: null, faceioDeleting: false },
+      });
+      return ok();
+    } catch {
+      return fail("Exclusão pendente no FACEIO. Tente novamente.", 502);
+    }
+  }
+
+  const pending = enrollmentSchema.safeParse(parseEnrollment(c.faceioEnrollment));
+  if (!pending.success || pending.data.operator !== operator || !equal(pending.data.token, b.token) ||
+      Date.now() >= pending.data.started + windowMs || c.faceioFingerprint || c.faceioDeleting) {
+    return fail("Cadastro expirado ou já concluído. Atualize a página.", 409);
+  }
+
+  const id = fingerprint(config, b.facialId);
+  const eventWindow = {
+    fingerprint: id,
+    consumedAt: null,
+    receivedAt: { gte: new Date(pending.data.started), lt: new Date(pending.data.started + windowMs) },
+  };
+  const incoming = await prisma.faceioEnrollmentReceipt.findFirst({ where: eventWindow });
+  if (!incoming) return fail("Aguardando um evento novo de cadastro do FACEIO.", 425);
+  try {
+    if (!(await faceioRest(config, "checkfacialid", b.facialId))) {
+      return fail("Cadastro não localizado no FACEIO.", 409);
+    }
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${c.id} AND "empresaId"=${empresaId} FOR UPDATE`;
+      const updated = await tx.colaborador.updateMany({
+        where: { ...where, faceioFingerprint: null, faceioDeleting: false, faceioEnrollment: c.faceioEnrollment },
+        data: { faceioFingerprint: id, faceioEncryptedId: encryptId(config, b.facialId, scope), faceioEnrollment: null },
+      });
+      if (!updated.count || Date.now() >= pending.data.started + windowMs) throw new EnrollmentConflict();
+      const event = await tx.faceioEnrollmentReceipt.updateMany({ where: eventWindow, data: { consumedAt: new Date() } });
+      if (!event.count) throw new EnrollmentConflict();
+      return ok();
+    });
+  } catch (error) {
+    if (error instanceof EnrollmentConflict || (error instanceof Prisma.PrismaClientKnownRequestError && error.code === "P2002")) {
+      return fail("Cadastro facial já utilizado ou alterado. Atualize a página.", 409);
+    }
+    return fail("Não foi possível verificar o cadastro. Tente confirmar novamente.", 502);
+  }
+}
+
+class EnrollmentConflict extends Error {}
+
+function parseEnrollment(value: string | null): unknown {
+  try {
+    return JSON.parse(value ?? "null");
+  } catch {
+    return null;
+  }
+}

@@ -1,0 +1,26 @@
+import { eventSchema, faceioConfig, fingerprint, webhookAuthorized } from "@/lib/faceio";
+import { prisma } from "@/lib/prisma";
+
+export const runtime = "nodejs";
+
+export async function POST(req: Request) {
+  const config = faceioConfig();
+  if (!config) return new Response(null, { status: 503 });
+  if (!webhookAuthorized(req.headers.get("www-authenticate"), config.token)) {
+    return new Response(null, { status: 401 });
+  }
+  if (req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !== "application/json") {
+    return new Response(null, { status: 415 });
+  }
+
+  const event = eventSchema.safeParse(await req.json().catch(() => null));
+  if (!event.success || event.data.appId !== config.appId) {
+    return new Response(null, { status: 400 });
+  }
+  // AUTH não contém prova de vínculo com uma entrega. Nenhum evento assina fichas.
+  if (event.data.eventName === "ENROLL" && process.env.EPI_FACEIO_ENABLED === "true" && process.env.EPI_FACEIO_EMPRESA_ID) {
+    const id = fingerprint(config, event.data.facialId);
+    await prisma.faceioEnrollmentReceipt.createMany({ data: [{ fingerprint: id }], skipDuplicates: true });
+  }
+  return new Response(null, { status: 200 });
+}

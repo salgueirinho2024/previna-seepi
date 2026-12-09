@@ -26,6 +26,10 @@ export default function LoginPage() {
             <h1 className="mb-1 text-center text-lg font-semibold text-ink-900">Entrar</h1>
             <p className="mb-6 text-center text-sm text-ink-500">Acesse sua conta Previna-Se</p>
             <LoginForm />
+            <nav className="mt-6 flex flex-wrap justify-center gap-3 text-xs">
+              <a className="underline" href="/privacidade">Política de Privacidade</a>
+              <a className="underline" href="/termos">Termos de Uso</a>
+            </nav>
           </div>
         </div>
       </div>

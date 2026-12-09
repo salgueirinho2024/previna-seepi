@@ -5,10 +5,11 @@ import { TreinamentoRealizacaoForm } from "@/components/TreinamentoRealizacaoFor
 import { registrarRealizacao } from "../actions";
 
 export default async function RegistrarTreinamentoPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { colaboradorId?: string; treinamentoId?: string };
+  searchParams: Promise<{ colaboradorId?: string; treinamentoId?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 

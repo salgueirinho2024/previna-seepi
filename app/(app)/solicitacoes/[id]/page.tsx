@@ -8,7 +8,8 @@ import { SolicitacaoActions } from "@/components/SolicitacaoActions";
 import { FichaEpiAssinadaForm } from "@/components/FichaEpiAssinadaForm";
 import { SignButtons } from "@/components/SignButtons";
 
-export default async function SolicitacaoDetalhePage({ params }: { params: { id: string } }) {
+export default async function SolicitacaoDetalhePage({ params: paramsPromise }: { params: Promise<{ id: string }> }) {
+  const params = await paramsPromise;
   const session = await requireSession();
 
   const solicitacao = await prisma.solicitacao.findFirst({

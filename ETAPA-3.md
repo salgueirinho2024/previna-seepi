@@ -1,2 +1,4 @@
+> **Histórico do piloto.** As instruções atuais estão em [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md).
+
 # Etapa 3 — homologação
 PDF baixável, gerado exclusivamente do registro original com selo verificado, QR local e acesso limitado à empresa. Não é PDF com assinatura ICP-Brasil. SQL reforçado contra TRUNCATE; aplicar manualmente após db push. Aviso de privacidade e encerramento da câmera após captura. Testes unitários do selo e PDF: `node --test tests/evidence.test.cjs`. Build bloqueado por dependências ausentes no cache npm; executar npm ci e npm run build em ambiente conectado. Prova de vida continua experimental; não foram realizados testes físicos contra fotos, vídeos ou injeção de vetores. LGPD depende de política, base legal, retenção e procedimentos da empresa. Não habilitar piloto em produção. SQL não executado no Neon. 

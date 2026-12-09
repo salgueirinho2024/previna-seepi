@@ -5,10 +5,11 @@ import { PageHeader, StatCard, EmptyState } from "@/components/ui";
 import { formatDate, formatDateTime, treinamentoRealizacaoSemCertificadoSelect } from "@/lib/utils";
 
 export default async function RelatoriosTreinamentosPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { setorId?: string; treinamentoId?: string; de?: string; ate?: string };
+  searchParams: Promise<{ setorId?: string; treinamentoId?: string; de?: string; ate?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 

@@ -5,10 +5,11 @@ import { PageHeader, StatCard, EmptyState } from "@/components/ui";
 import { formatDate, formatBRL } from "@/lib/utils";
 
 export default async function RelatoriosPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { unidadeId?: string; colaboradorId?: string; de?: string; ate?: string };
+  searchParams: Promise<{ unidadeId?: string; colaboradorId?: string; de?: string; ate?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 

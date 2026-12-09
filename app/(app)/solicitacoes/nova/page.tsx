@@ -5,10 +5,11 @@ import { NovaSolicitacaoForm } from "@/components/NovaSolicitacaoForm";
 import { createSolicitacao } from "../actions";
 
 export default async function NovaSolicitacaoPage({
-  searchParams,
+  searchParams: searchParamsPromise,
 }: {
-  searchParams: { colaboradorId?: string };
+  searchParams: Promise<{ colaboradorId?: string }>;
 }) {
+  const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const [colaboradores, itens, setores] = await Promise.all([
     prisma.colaborador.findMany({

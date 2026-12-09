@@ -1,6 +1,7 @@
 "use client";
 
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import type { TreinamentoFormState } from "@/app/(app)/treinamentos/actions";
 
 function SubmitButton({ label }: { label: string }) {
@@ -29,7 +30,7 @@ export function TreinamentoForm({
   initial?: TreinamentoInitial;
   submitLabel?: string;
 }) {
-  const [state, formAction] = useFormState<TreinamentoFormState, FormData>(action, {});
+  const [state, formAction] = useActionState<TreinamentoFormState, FormData>(action, {});
 
   return (
     <form action={formAction} className="card space-y-5 p-6">

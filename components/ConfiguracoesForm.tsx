@@ -1,7 +1,8 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { useFormState, useFormStatus } from "react-dom";
+import { useActionState } from "react";
+import { useFormStatus } from "react-dom";
 import { useSession } from "next-auth/react";
 import { useRouter } from "next/navigation";
 import {
@@ -25,7 +26,7 @@ function SubmitButton() {
 }
 
 export function DiasAvisoTrocaForm({ diasAvisoTroca }: { diasAvisoTroca: number }) {
-  const [state, formAction] = useFormState<ConfiguracoesFormState, FormData>(updateConfiguracoes, {});
+  const [state, formAction] = useActionState<ConfiguracoesFormState, FormData>(updateConfiguracoes, {});
 
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-3">
@@ -47,7 +48,7 @@ export function DiasAvisoTrocaForm({ diasAvisoTroca }: { diasAvisoTroca: number 
 }
 
 export function DiasAvisoTreinamentoForm({ diasAvisoTreinamento }: { diasAvisoTreinamento: number }) {
-  const [state, formAction] = useFormState<ConfiguracoesTreinamentoFormState, FormData>(
+  const [state, formAction] = useActionState<ConfiguracoesTreinamentoFormState, FormData>(
     updateConfiguracoesTreinamento,
     {}
   );
@@ -91,7 +92,7 @@ export function AccountForm({
 }) {
   const { update } = useSession();
   const router = useRouter();
-  const [state, formAction] = useFormState<AccountFormState, FormData>(updateAccount, {});
+  const [state, formAction] = useActionState<AccountFormState, FormData>(updateAccount, {});
   const [preview, setPreview] = useState<string | null | undefined>(image);
   const [removeImage, setRemoveImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
