@@ -10,9 +10,11 @@ type Widget = {
 };
 type WidgetConstructor = new (id: string) => Widget;
 declare const faceIO: WidgetConstructor | undefined;
+declare const fioErrCode: Record<string, number> | undefined;
 
 type WidgetWindow = Window & {
   faceIO?: WidgetConstructor;
+  fioErrCode?: Record<string, number>;
   previnaFaceioLoad?: Promise<WidgetConstructor>;
   previnaFaceioWidget?: Widget;
   previnaFaceioBusy?: boolean;
@@ -80,25 +82,33 @@ async function withWidget<T>(appId: string, operation: (capture: (method: "enrol
   }
 }
 
-const errors: Record<number, string> = {
-  1: "Autorize a câmera no navegador para utilizar o FACEIO.",
-  2: "Nenhum rosto detectado. Ajuste a iluminação e o enquadramento.",
-  3: "O FACEIO não reconheceu o rosto.",
-  4: "Mantenha apenas uma pessoa no enquadramento.",
-  5: "Este rosto já está cadastrado no FACEIO.",
-  6: "O cadastro foi bloqueado pela configuração de idade do FACEIO.",
-  7: "O FACEIO detectou uma tentativa de apresentação suspeita.",
-  10: "PIN do FACEIO incorreto.",
-  12: "Aplicação FACEIO indisponível. Verifique a configuração no console.",
-  8: "As capturas não coincidiram. Confira o enquadramento e tente novamente.",
-  9: "Falha de rede. Verifique a conexão e tente novamente.",
-  13: "O aviso do FACEIO precisa ser lido para continuar o cadastro.",
-  14: "A câmera ainda está inicializando. Tente novamente.",
-  16: "O FACEIO demorou a responder. Tente novamente.",
-  17: "Limite temporário de tentativas atingido.",
-  19: "Este endereço não está autorizado no console FACEIO.",
-  22: "A operação da câmera foi cancelada.",
+const errors: Record<string, string> = {
+  PERMISSION_REFUSED: "Autorize a câmera no navegador para utilizar o FACEIO.",
+  NO_FACES_DETECTED: "Posicione o rosto no enquadramento e confira a iluminação.",
+  UNRECOGNIZED_FACE: "O FACEIO não reconheceu o rosto.",
+  MANY_FACES: "Mantenha apenas uma pessoa no enquadramento.",
+  FACE_DUPLICATION: "Este rosto já está cadastrado no FACEIO. Confira o vínculo antes de tentar cadastrar novamente.",
+  MINORS_NOT_ALLOWED: "O FACEIO bloqueou a captura pela configuração de idade.",
+  PAD_ATTACK: "O FACEIO rejeitou a apresentação facial.",
+  WRONG_PIN_CODE: "PIN do FACEIO incorreto.",
+  FACE_MISMATCH: "As capturas não coincidiram. Confira o enquadramento.",
+  NETWORK_IO: "Falha de comunicação com o FACEIO.",
+  PROCESSING_ERR: "O FACEIO retornou uma falha de processamento.",
+  TERMS_NOT_ACCEPTED: "Confira o aceite do aviso exibido pelo FACEIO.",
+  UI_NOT_READY: "A câmera ainda está inicializando. Tente novamente.",
+  TIMEOUT: "O FACEIO demorou a responder.",
+  TOO_MANY_REQUESTS: "Limite temporário de tentativas atingido. Aguarde antes de tentar novamente.",
+  UNAUTHORIZED: "Confira se a aplicação está ativa no console FACEIO.",
+  FORBIDDEN_ORIGIN: "Este endereço não está autorizado no console FACEIO.",
+  SESSION_IN_PROGRESS: "A sessão do FACEIO precisa ser reiniciada.",
+  ABORTED_BY_USER: "A operação da câmera foi cancelada.",
 };
+
+function getWidgetErrorName(code: number) {
+  const scope = window as WidgetWindow;
+  const codes = typeof fioErrCode !== "undefined" ? fioErrCode : scope.fioErrCode;
+  return Object.keys(codes ?? {}).find((name) => codes?.[name] === code);
+}
 
 async function request(path: string, data: object) {
   const response = await fetch(path, {
@@ -148,13 +158,17 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
     try {
       await action();
     } catch (error) {
-      if (error === 21 || error instanceof FaceioReloadRequired) {
+      if (error instanceof FaceioReloadRequired) {
         setCameraNeedsReload(true);
-        setMessage("A sessão do FACEIO precisa ser reiniciada. Use o botão abaixo para abrir uma sessão nova.");
-        return;
+        setMessage("O FACEIO recusou o reinício da sessão. Abra uma sessão nova pelo botão abaixo.");
+      } else if (typeof error === "number") {
+        const name = getWidgetErrorName(error);
+        setCameraNeedsReload(name === "SESSION_IN_PROGRESS");
+        const text = (name && errors[name]) || "O FACEIO interrompeu a operação.";
+        setMessage(`${text} Código do FACEIO: ${name ? `${name} (${error})` : error}.`);
+      } else {
+        setMessage(error instanceof Error ? error.message : "Não foi possível concluir a operação.");
       }
-      setMessage(typeof error === "number" ? errors[error] ?? "O FACEIO interrompeu a operação." :
-        error instanceof Error ? error.message : "Não foi possível concluir a operação.");
     } finally {
       setBusy(false);
     }
