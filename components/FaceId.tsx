@@ -8,47 +8,61 @@ type Widget = {
   authenticate(options: { locale: string }): Promise<{ facialId: string }>;
   restartSession(): boolean;
 };
-type WidgetWindow = Window & { faceIO?: new (id: string) => Widget };
-let widgetLoad: Promise<void> | undefined;
-let widget: Widget | undefined;
+type WidgetConstructor = new (id: string) => Widget;
+declare const faceIO: WidgetConstructor | undefined;
+
+type WidgetWindow = Window & {
+  faceIO?: WidgetConstructor;
+  previnaFaceioLoad?: Promise<WidgetConstructor>;
+  previnaFaceioWidget?: Widget;
+};
+
+function getConstructor(scope: WidgetWindow) {
+  // Scripts clássicos podem declarar faceIO sem adicioná-lo ao objeto window.
+  return typeof faceIO === "function" ? faceIO : scope.faceIO;
+}
+
+function loadWidget(scope: WidgetWindow): Promise<WidgetConstructor> {
+  const loaded = getConstructor(scope);
+  if (loaded) return Promise.resolve(loaded);
+
+  scope.previnaFaceioLoad ??= new Promise<WidgetConstructor>((resolve, reject) => {
+    const script = document.createElement("script");
+    script.src = "https://cdn.faceio.net/fio.js";
+    script.async = true;
+    script.onload = () => {
+      const constructor = getConstructor(scope);
+      if (constructor) resolve(constructor);
+      else reject(new Error("O script FACEIO carregou sem disponibilizar o widget. Recarregue a página."));
+    };
+    script.onerror = () => {
+      script.remove();
+      delete scope.previnaFaceioLoad;
+      reject(new Error("Não foi possível baixar o script da câmera do FACEIO."));
+    };
+    document.body.appendChild(script);
+  });
+  return scope.previnaFaceioLoad;
+}
 
 async function getWidget(appId?: string) {
-  const windowWithSdk = window as WidgetWindow;
   if (!appId) throw new Error("O FACEIO não está configurado.");
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("A câmera exige HTTPS e um navegador compatível.");
   }
-  if (!windowWithSdk.faceIO) {
-    widgetLoad ??= new Promise<void>((resolve, reject) => {
-      const script = document.createElement("script");
-      const fail = () => {
-        clearTimeout(timeout);
-        script.remove();
-        widgetLoad = undefined;
-        reject(new Error("Não foi possível carregar a câmera do FACEIO."));
-      };
-      const timeout = window.setTimeout(fail, 8000);
-      script.src = "https://cdn.faceio.net/fio.js";
-      script.async = true;
-      script.onload = () => {
-        if (!windowWithSdk.faceIO) {
-          fail();
-          return;
-        }
-        clearTimeout(timeout);
-        resolve();
-      };
-      script.onerror = fail;
-      document.body.appendChild(script);
-    });
-    await widgetLoad;
+  if (!document.getElementById("faceio-modal")) {
+    const modal = document.createElement("div");
+    modal.id = "faceio-modal";
+    document.body.appendChild(modal);
   }
-  if (!windowWithSdk.faceIO) throw new Error("Widget FACEIO indisponível.");
-  if (widget && !widget.restartSession()) {
+
+  const scope = window as WidgetWindow;
+  const Constructor = await loadWidget(scope);
+  if (scope.previnaFaceioWidget && !scope.previnaFaceioWidget.restartSession()) {
     throw new Error("Recarregue a página para iniciar uma nova sessão de câmera.");
   }
-  widget ??= new windowWithSdk.faceIO(appId);
-  return widget;
+  scope.previnaFaceioWidget ??= new Constructor(appId);
+  return scope.previnaFaceioWidget;
 }
 
 const errors: Record<number, string> = {
