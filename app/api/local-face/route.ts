@@ -149,12 +149,17 @@ export async function POST(req: Request) {
         return deny("Aguarde oito segundos para tentar novamente.");
       const token = randomBytes(32).toString("hex"),
         tentativa = hash(token);
+      const pad = await import("@/lib/local-pad.cjs");
+      if (pad.enabled()) {
+        try { await pad.prepare(); } catch { return deny("Proteção antifraude indisponível. Utilize papel.", 503); }
+      }
       const steps: Pose[] = ["center", "center", "center", "center", "center"];
       const faceChallenge = JSON.stringify({
         local: 7,
         binding,
         tentativa,
         steps,
+        padRequired: pad.enabled(),
         start: Date.now(),
       });
       return await prisma.$transaction(async (tx) => {
@@ -213,6 +218,9 @@ export async function POST(req: Request) {
     const { analyze } = await import("@/lib/local-inference.cjs");
     const reference = template ? decrypt(template, key, aad) : null;
     const vectors: number[][] = [];
+    const pad = await import("@/lib/local-pad.cjs");
+    if (Boolean(a.padRequired) !== pad.enabled()) return deny("Configuração alterada. Reabra a ficha.");
+    const padResults: { score: number; modelHash: string; passed: boolean }[] = [];
     for (let i = 0; i < 5; i++) {
       const face = await analyze(frames[i]);
       const step = "Etapa " + (i + 1) + "/5. ";
@@ -233,6 +241,13 @@ export async function POST(req: Request) {
               ? "A comparação com o cadastro não foi confirmada. Confira o colaborador selecionado."
               : "A comparação com a primeira imagem falhou. Mantenha a mesma distância da câmera."),
         );
+      if (pad.enabled()) {
+        try {
+          const result = await pad.assess(frames[i], face.box);
+          if (!result.passed) return await refuse("Captura não aprovada pela análise antifraude.");
+          padResults.push(result);
+        } catch { return deny("Proteção antifraude indisponível. Utilize papel.", 503); }
+      }
       vectors.push(face.vector);
     }
     return await prisma.$transaction(async (tx) => {
@@ -296,7 +311,7 @@ export async function POST(req: Request) {
             termVersion: version,
             reviewedDigest: review,
             channel: "LOCAL_SERVER_07",
-            liveness: "not_verified",
+            liveness: padResults.length === 5 ? "experimental_pad_passed" : "not_verified",
           },
           faceAuth: {
             attempt: tentativa,
@@ -305,6 +320,7 @@ export async function POST(req: Request) {
             captureMode: "frontal_multiframe",
             match: true,
             certified: false,
+            pad: padResults.length === 5 ? { model: "MiniFASNet-V2", modelHash: padResults[0].modelHash, scores: padResults.map(r => r.score), threshold: 0.90, certified: false } : null,
           },
         });
         await tx.entrega.update({
