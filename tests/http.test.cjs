@@ -148,7 +148,9 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       const {token}=await (await sign(a)).json();
       const facialId="a0123456789bcdefa0123456789bcdef";
       assert.equal((await webhook("AUTH",facialId)).status,200);
-      const finish=()=>credential(a,"finishFace",{entregaId:deliveryA.id,accept:true,review,token,facialId});
+      const fields={entregaId:deliveryA.id,accept:true,review,token,facialId};
+      const {prompt}=await (await credential(a,"finishFace",fields)).json();
+      const finish=()=>credential(a,"finishFace",{...fields,prompt,witness:true});
       const results = await Promise.all([finish(), finish()]);
       assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
       const saved = await db.entrega.findUniqueOrThrow({ where: { id: deliveryA.id } });

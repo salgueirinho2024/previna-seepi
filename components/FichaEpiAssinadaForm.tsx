@@ -26,7 +26,7 @@ export function FichaEpiAssinadaForm({ entregaId, nome }: { entregaId: string; n
           Baixar {nome}
         </a>
       )}
-      <form action={action} className="space-y-2" onSubmit={(event) => {
+      {!nome && <form action={action} className="space-y-2" onSubmit={(event) => {
         const input = event.currentTarget.elements.namedItem("fichaAssinada") as HTMLInputElement;
         input.setCustomValidity("");
         if ((input.files?.[0]?.size ?? 0) > 3 * 1024 * 1024) {
@@ -42,7 +42,7 @@ export function FichaEpiAssinadaForm({ entregaId, nome }: { entregaId: string; n
         <SalvarFicha substituir={Boolean(nome)} />
         {state.error && <p role="alert" className="text-sm text-red-600">{state.error}</p>}
         {state.success && <p role="status" className="text-sm text-ink-700">Ficha salva na entrega.</p>}
-      </form>
+      </form>}
     </div>
   );
 }

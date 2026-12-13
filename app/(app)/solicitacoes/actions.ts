@@ -70,7 +70,7 @@ export async function aprovarSolicitacao(id: string) {
 export async function cancelarSolicitacao(id: string) {
   const session = await requireSession();
   await prisma.solicitacao.updateMany({
-    where: { id, empresaId: session.user.empresaId },
+    where: { id, empresaId: session.user.empresaId, entrega: null },
     data: { status: "cancelada" },
   });
   revalidatePath(`/solicitacoes/${id}`);
@@ -96,60 +96,48 @@ export async function desfazerEntrega(id: string) {
   const session = await requireSession();
   const empresaId = session.user.empresaId;
 
-  const solicitacao = await prisma.solicitacao.findFirst({
-    where: { id, empresaId },
-    include: { entrega: { include: { itens: true } } },
-  });
-  if (!solicitacao?.entrega || solicitacao.entrega.signaturePayload) return;
-
-  await prisma.$transaction(async (tx) => {
-    for (const ei of solicitacao.entrega!.itens) {
-      await tx.itemEPI.update({
-        where: { id: ei.itemId },
-        data: { estoqueAtual: { increment: ei.quantidade } },
-      });
-    }
-    await tx.entrega.delete({ where: { id: solicitacao.entrega!.id } });
-    await tx.solicitacao.update({ where: { id }, data: { status: "aprovada" } });
-  });
-
+  const employee = await removerPendente(id, empresaId, false);
+  if (!employee) return;
   revalidatePath(`/solicitacoes/${id}`);
+  atualizarListas(employee);
+}
+
+function atualizarListas(id: string) {
   revalidatePath("/solicitacoes");
   revalidatePath("/inventario");
-  revalidatePath(`/colaboradores/${solicitacao.colaboradorId}`);
+  revalidatePath(`/colaboradores/${id}`);
   revalidatePath("/dashboard");
 }
 
-/**
- * Exclui a entrega/solicitação definitivamente. Se já tinha sido efetuada,
- * devolve a quantidade ao estoque antes de apagar (evita perder o registro do estoque).
- */
+async function removerPendente(id: string, empresaId: string, excluir: boolean) {
+  return prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Solicitacao" WHERE id=${id} AND "empresaId"=${empresaId} FOR UPDATE`;
+    await tx.$queryRaw`SELECT id FROM "Entrega" WHERE "solicitacaoId"=${id} AND "empresaId"=${empresaId} FOR UPDATE`;
+    const s = await tx.solicitacao.findFirst({where:{id,empresaId},
+      include:{entrega:{include:{itens:true,fichaAssinada:{select:{entregaId:true}}}}}});
+    if (!s) return;
+    const e=s.entrega;
+    if (!e && !excluir) return;
+    if (e) {
+      if (e.empresaId!==empresaId || e.assinado || e.signaturePayload!==null || e.fichaAssinada) return;
+      for (const item of e.itens) {
+        const changed=await tx.itemEPI.updateMany({where:{id:item.itemId,empresaId},
+          data:{estoqueAtual:{increment:item.quantidade}}});
+        if (changed.count!==1) throw new Error("Estoque indisponível.");
+      }
+      await tx.entrega.delete({where:{id:e.id}});
+    }
+    if (excluir) await tx.solicitacao.delete({where:{id}});
+    else await tx.solicitacao.update({where:{id},data:{status:"aprovada"}});
+    return s.colaboradorId;
+  });
+}
+
 export async function excluirSolicitacao(id: string) {
   const session = await requireSession();
-  const empresaId = session.user.empresaId;
-
-  const solicitacao = await prisma.solicitacao.findFirst({
-    where: { id, empresaId },
-    include: { entrega: { include: { itens: true } } },
-  });
-  if (!solicitacao || solicitacao.entrega?.signaturePayload) return;
-
-  await prisma.$transaction(async (tx) => {
-    if (solicitacao.entrega) {
-      for (const ei of solicitacao.entrega.itens) {
-        await tx.itemEPI.update({
-          where: { id: ei.itemId },
-          data: { estoqueAtual: { increment: ei.quantidade } },
-        });
-      }
-    }
-    await tx.solicitacao.delete({ where: { id } });
-  });
-
-  revalidatePath("/solicitacoes");
-  revalidatePath("/inventario");
-  revalidatePath(`/colaboradores/${solicitacao.colaboradorId}`);
-  revalidatePath("/dashboard");
+  const employee = await removerPendente(id, session.user.empresaId, true);
+  if (!employee) return;
+  atualizarListas(employee);
   redirect("/solicitacoes");
 }
 
@@ -253,11 +241,15 @@ export async function anexarFichaAssinada(
   if (assinaturas[arquivo.type] !== true) return { error: "Envie um PDF, JPG, PNG ou WEBP válido." };
 
   const ficha = { dados, tipo: arquivo.type, nome: arquivo.name.slice(0, 200) };
-  await prisma.fichaEpiAssinada.upsert({
-    where: { entregaId },
-    create: { entregaId, ...ficha },
-    update: ficha,
+  const saved = await prisma.$transaction(async tx => {
+    await tx.$queryRaw`SELECT id FROM "Entrega" WHERE id=${entregaId} AND "empresaId"=${session.user.empresaId} FOR UPDATE`;
+    const target = await tx.entrega.findFirst({where:{id:entregaId,empresaId:session.user.empresaId,
+      signaturePayload:null, fichaAssinada:null},select:{id:true}});
+    if (!target) return false;
+    await tx.fichaEpiAssinada.create({data:{entregaId,...ficha}});
+    return true;
   });
+  if (!saved) return {error:"A entrega já contém uma assinatura eletrônica ou anexo protegido."};
 
   revalidatePath(`/solicitacoes/${entrega.solicitacaoId}`);
   return { success: true };

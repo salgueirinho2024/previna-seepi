@@ -23,6 +23,13 @@ test("Exportação exige administrador da empresa e registro íntegro",async()=>
  const body=await (await run()).json();
  assert.equal(body.payloadOriginalUTF8,signaturePayload);
  assert.equal(body.sha256,record.signatureDigest);
+ const {pdfHash}=require("../lib/pdf-crypto.ts");
+ const dados=Buffer.from("original de teste");
+ record.pdfOriginal={empresaId:"e",entregaId:"d",digest:record.signatureDigest,dados,pdfSha256:pdfHash(dados)};
+ const download=()=>GET(new Request("https://test.invalid/api/assinatura-pdf/d"),{params:Promise.resolve({entregaId:"d"})});
+ assert.deepEqual(Buffer.from(await (await download()).arrayBuffer()),dados);
+ record.pdfOriginal.dados=Buffer.from("outro");
+ assert.equal((await download()).status,409);
  record.signaturePayload+=" ";
  assert.equal((await run()).status,404);
 });

@@ -27,7 +27,7 @@ export default async function FichaEpi({
       empresa: true,
       entregas: {
         where: { id: entregaId, empresaId: session.user.empresaId },
-        include: { itens: { include: { item: true } } },
+        include: { itens: { include: { item: true } }, pdfOriginal: { select: {pdfSha256:true} } },
         orderBy: { entregueEm: "asc" },
       },
     },
@@ -63,9 +63,9 @@ export default async function FichaEpi({
           <Logo size={26} />
         </div>
         {entregaId && entrega?.signaturePayload
-          ? <a className="btn-secondary" href={`/api/assinatura-pdf/${entregaId}?view=print`} target="_blank" rel="noopener noreferrer">Abrir original para imprimir</a>
+          ? <a className="btn-secondary" href={`/api/assinatura-pdf/${entregaId}?view=print`} target="_blank" rel="noopener noreferrer">Abrir PDF para imprimir</a>
           : <PrintButton />}
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>Baixar PDF assinado</a>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>{entrega?.pdfOriginal ? "Baixar PDF com certificado" : "Baixar PDF da ficha"}</a>}
       </div>
 
       <div className="card p-4 sm:p-8 print:border-0 print:p-0 print:shadow-none">
@@ -157,7 +157,7 @@ export default async function FichaEpi({
         </table>
         </div>
 
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Use o PDF assinado para imprimir a versão original. O QR consulta a integridade do registro.</p></div>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>O QR consulta a integridade do registro.</p><p>{entrega?.pdfOriginal ? `PDF arquivado com certificado · SHA-256 do arquivo: ${entrega.pdfOriginal.pdfSha256}` : "Ficha com aceite eletrônico. PDF sem certificado digital."}</p></div>}
         {entregaId && entrega?.signaturePayload && session.user.role === "admin" &&
           <a className="btn-secondary mt-3 inline-flex print:hidden" href={`/api/assinatura-pdf/${entregaId}?view=audit`}>Baixar evidências da assinatura (JSON)</a>}
         {entrega && !entrega.assinado && missingCA.length > 0 &&

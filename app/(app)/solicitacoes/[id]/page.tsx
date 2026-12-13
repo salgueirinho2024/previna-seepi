@@ -76,7 +76,9 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
       </div>
 
       <div className="mb-6">
-        <SolicitacaoActions id={solicitacao.id} status={solicitacao.status} />
+        {solicitacao.entrega?.assinado || solicitacao.entrega?.signaturePayload || solicitacao.entrega?.fichaAssinada
+          ? <p className="rounded-lg bg-emerald-50 p-3 text-sm text-emerald-900">Registro protegido. Exclusão e estorno indisponíveis.</p>
+          : <SolicitacaoActions id={solicitacao.id} status={solicitacao.status} />}
       </div>
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-3">
@@ -126,7 +128,7 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
             </div>
           )}
 
-          {solicitacao.entrega && (
+          {solicitacao.entrega && (!solicitacao.entrega.signaturePayload || solicitacao.entrega.fichaAssinada) && (
             <FichaEpiAssinadaForm entregaId={solicitacao.entrega.id} nome={solicitacao.entrega.fichaAssinada?.nome} />
           )}
 

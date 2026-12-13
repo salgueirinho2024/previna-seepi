@@ -15,6 +15,7 @@ npx prisma db push --skip-generate
 npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/faceio.sql
 npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/proteger-assinaturas.sql
 npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/auditoria-02.sql
+npx prisma db execute --schema prisma/schema.prisma --file prisma/sql/protecao-04.sql
 NODE_OPTIONS="--require=$PWD/tests/faceio-rest.stub.cjs" node node_modules/next/dist/bin/next start -H 127.0.0.1 -p 3345 &
 server_pid=$!
 trap 'kill "$server_pid" 2>/dev/null || true' EXIT

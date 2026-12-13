@@ -172,6 +172,7 @@ model SolicitacaoItem {
 }
 
 model Entrega {
+  pdfOriginal EpiPdfOriginal?
   signaturePayload String?
   signatureDigest String?
   signatureSeal String?
@@ -328,4 +329,15 @@ model EpiAudit {
   criadoEm DateTime @default(now()) @db.Timestamptz(3)
   @@index([empresaId, entregaId, id])
   @@index([empresaId, colaboradorId, id])
+}
+
+model EpiPdfOriginal {
+  entregaId String @id
+  entrega Entrega @relation(fields:[entregaId], references:[id], onDelete: Restrict)
+  empresaId String
+  digest String
+  pdfSha256 String
+  certificado String
+  criadoEm DateTime @default(now()) @db.Timestamptz(3)
+  dados Bytes
 }

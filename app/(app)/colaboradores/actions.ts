@@ -73,7 +73,7 @@ export async function deleteColaborador(id: string, modulo?: string) {
   await prisma.colaborador.deleteMany({
     where: {
       id, empresaId: session.user.empresaId, faceioFingerprint: null, faceTemplate: null,
-      entregas: { none: { signaturePayload: { not: null } } },
+      entregas: { none: { OR: [{assinado:true},{signaturePayload:{not:null}},{fichaAssinada:{isNot:null}}] } },
     },
   });
   revalidatePath("/colaboradores");

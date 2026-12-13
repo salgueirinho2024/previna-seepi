@@ -3,7 +3,7 @@ import { z } from "zod";
 import { createHash } from "node:crypto";
 
 const schema = z.object({
-  version: z.literal("delivery-v3"), strict: z.boolean(),
+  version: z.literal("delivery-v4"), prompt:z.string().optional(), promptAt:z.number().optional(), strict: z.boolean(),
   proof:proofSchema.extend({appId:z.string(),keyId:z.string()}).optional(), entregaId: z.string(), operator: z.string(), closed: z.boolean().optional(), review: z.string(), fingerprint: z.string(),
   nonceHash: z.string(), start: z.number(), authenticated: z.number().optional()
 });

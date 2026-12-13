@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
 const labels: Record<string,string> = {
+  DESAFIO_PRESENCIAL:"Desafio presencial apresentado", PRESENCA_CONFIRMADA_OPERADOR:"Presença confirmada pelo operador",
+  PRESENCA_NAO_CONFIRMADA:"Presença não confirmada", PDF_FALHOU:"Falha na assinatura do PDF",
+  PDF_ASSINADO_CERTIFICADO:"PDF assinado com certificado",
   ALERTA_PAD_CLIENTE:"Alerta de apresentação suspeita informado pela câmera",
   AUTH_ATESTADO:"Evento com atestado individual verificado",
   VINCULO_CRIADO:"Cadastro facial vinculado", VINCULO_REMOVIDO:"Vínculo facial removido",

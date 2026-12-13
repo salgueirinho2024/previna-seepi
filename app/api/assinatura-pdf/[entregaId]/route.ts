@@ -1,3 +1,4 @@
+import { pdfHash } from "@/lib/pdf-crypto";
 import { getServerSession } from "next-auth";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -13,7 +14,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
   const empresaId = session.user.empresaId;
   const record = await prisma.entrega.findFirst({
     where: { id: entregaId, empresaId, assinado: true },
-    select: { colaboradorId: true, colaborador: { select: {
+    select: { pdfOriginal: true, colaboradorId: true, colaborador: { select: {
       empresaId: true, cpf: true, cargo: true, setor: { select: { nome: true } }, unidade: { select: { nome: true } },
     } }, signaturePayload: true, signatureDigest: true, signatureSeal: true },
   });
@@ -28,6 +29,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
   if (original.empresaId !== empresaId || original.entregaId !== entregaId) {
     return new Response("Registro não validado", { status: 404 });
   }
+  const archive=record.pdfOriginal;
+  if (original.archiveRequired && !archive) return new Response("PDF original indisponível.",{status:409});
+  if (archive && (archive.empresaId!==empresaId || archive.digest!==record.signatureDigest ||
+      archive.entregaId!==entregaId || pdfHash(archive.dados)!==archive.pdfSha256))
+    return new Response("PDF arquivado inconsistente.",{status:409});
   if (new URL(req.url).searchParams.get("view") === "audit") {
     const admin = await prisma.user.findFirst({
       where: { id: session.user.id, empresaId, role: "admin" }, select: { id: true },
@@ -41,6 +47,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
       orderBy: { id: "asc" }, select: { criadoEm: true, evento: true, operador: true, tentativa: true },
     });
     return Response.json({
+      arquivoPDF:archive?{sha256:archive.pdfSha256,certificadoSha256:archive.certificado,criadoEm:archive.criadoEm}:null,
       eventos, escopo: "Eventos registrados desde a implantação da auditoria. A lista não integra o hash da ficha.",
       formato: "previna-epi-evidencia-v1", exportadoEm: new Date().toISOString(),
       sha256: record.signatureDigest, payloadOriginalUTF8: record.signaturePayload,
@@ -52,11 +59,11 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
     } });
   }
   const c = record.colaborador;
-  const profile = c.empresaId === empresaId && original.colaboradorId === record.colaboradorId
+  const profile = !archive && c.empresaId === empresaId && original.colaboradorId === record.colaboradorId
     ? { cpf: c.cpf, cargo: c.cargo, setor: c.setor?.nome, unidade: c.unidade?.nome } : {};
   const url = new URL("/validar/" + record.signatureDigest, base).toString();
   const disposition = new URL(req.url).searchParams.get("view") === "print" ? "inline" : "attachment";
-  return new Response(new Uint8Array(pdf(record.signaturePayload, record.signatureDigest, url, profile)), {
+  return new Response(new Uint8Array(archive?.dados ?? pdf(record.signaturePayload, record.signatureDigest, url, profile)), {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": disposition + '; filename="ficha-epi-assinada.pdf"',

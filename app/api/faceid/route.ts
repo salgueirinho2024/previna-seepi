@@ -1,8 +1,9 @@
+import { pdfEnabled, signOriginal } from "@/lib/pdf-crypto";
 import { challenge, issuerReady, required, type Evidence } from "@/lib/individual-proof";
 import { acceptance, hasCA } from "@/lib/acceptance";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
-import { randomBytes, scryptSync } from "node:crypto";
+import { randomBytes, randomInt, scryptSync } from "node:crypto";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -15,7 +16,7 @@ export const runtime = "nodejs";
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancelFace"), colaboradorId: z.string().min(1).max(128),
     entregaId: z.string().min(1).max(128), token: z.string().regex(/^[a-f0-9]{64}$/),
-    reason: z.enum(["camera", "timeout", "network", "pad"]) }),
+    reason: z.enum(["camera", "timeout", "network", "pad", "declined"]) }),
   z.object({ action: z.literal("enroll"), colaboradorId: z.string().min(1).max(128), pin: z.string().regex(/^\d{8,12}$/) }),
   z.object({
     action: z.literal("sign"),
@@ -33,7 +34,7 @@ const body = z.discriminatedUnion("action", [
     review: z.string().regex(/^[0-9a-f]{64}$/),
   }),
   z.object({
-    action: z.literal("finishFace"), token: z.string().regex(/^[a-f0-9]{64}$/), facialId: facialIdSchema,
+    action: z.literal("finishFace"), token: z.string().regex(/^[a-f0-9]{64}$/), facialId: facialIdSchema, witness: z.literal(true).optional(), prompt:z.string().max(100).optional(),
     colaboradorId: z.string().min(1).max(128),
     entregaId: z.string().min(1).max(128),
     accept: z.literal(true), termVersion: z.literal(acceptance.version),
@@ -69,7 +70,7 @@ export async function POST(req: Request) {
       if (!a || a.closed || a.entregaId !== b.entregaId || a.operator !== operator || !equal(a.nonceHash, hashNonce(b.token)))
         return fail("Tentativa encerrada ou inválida.", 409);
       await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: JSON.stringify({ ...a, closed: true }) } });
-      await log(({pad:"ALERTA_PAD_CLIENTE",camera:"CAMERA_INTERROMPIDA",timeout:"TEMPO_ESGOTADO",network:"FALHA_DE_COMUNICACAO"})[b.reason], a.entregaId, a.nonceHash);
+      await log(({declined:"PRESENCA_NAO_CONFIRMADA",pad:"ALERTA_PAD_CLIENTE",camera:"CAMERA_INTERROMPIDA",timeout:"TEMPO_ESGOTADO",network:"FALHA_DE_COMUNICACAO"})[b.reason], a.entregaId, a.nonceHash);
       return NextResponse.json({ ok: true });
     }
     if (b.action === "enroll" || b.action === "sign") {
@@ -106,6 +107,7 @@ export async function POST(req: Request) {
       await log("CA_INVALIDO", e.id);
       return fail("Confira o número do CA de cada EPI antes de assinar.", 422);
     }
+    let presencial: {desafio:string; operador:string; solicitadoEm:string; confirmadoEm:string; declaracao:string} | undefined;
     let faceAuth: { startedAt: string; receivedAt: string; attempt: string; proof?: Evidence } | undefined;
     if (b.action !== "sign") {
       const config = faceioForCompany(empresaId);
@@ -116,7 +118,7 @@ export async function POST(req: Request) {
         if (required() && !issuerReady()) return fail("Prova individual indisponível. Use a ficha impressa.",503);
         if (active) return fail("Há uma tentativa em andamento. Aguarde até dois minutos.", 409);
         const token = randomBytes(32).toString("hex");
-        const faceChallenge = JSON.stringify({ version: "delivery-v3", strict: required(), entregaId: e.id, operator, review: b.review, fingerprint: fp,
+        const faceChallenge = JSON.stringify({ version: "delivery-v4", strict: required(), entregaId: e.id, operator, review: b.review, fingerprint: fp,
           nonceHash: hashNonce(token), start: Date.now() });
         await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge } });
         await log("TENTATIVA_INICIADA", e.id, hashNonce(token));
@@ -131,27 +133,61 @@ export async function POST(req: Request) {
       }
       if (!active.authenticated) return NextResponse.json({ pending: true }, { status: 202 });
       if (active.strict && !active.proof) return fail("Comprovante individual ausente.",409);
+      if (!active.strict) {
+        if (!active.prompt || !active.promptAt) {
+          const words=["azul","campo","folha","sol","café","lua","verde","ponte","rio","terra","vento","mar"];
+          const prompt=Array.from({length:3},()=>words[randomInt(words.length)]).join(" · ");
+          await tx.colaborador.update({where:{id:c.id},data:{faceChallenge:JSON.stringify({...active,prompt,promptAt:Date.now()})}});
+          await log("DESAFIO_PRESENCIAL",e.id,active.nonceHash);
+          return NextResponse.json({prompt},{status:202});
+        }
+        if (b.witness!==true || b.prompt!==active.prompt)
+          return fail("O operador deve conferir a resposta presencialmente.",409);
+        if (Date.now()-active.promptAt>60000) return fail("Conferência expirada. Recomece.",409);
+        presencial={desafio:active.prompt,operador:operator,solicitadoEm:new Date(active.promptAt).toISOString(),
+          confirmadoEm:new Date().toISOString(),declaracao:"Conferi a identidade e presenciei a resposta correta do colaborador ao desafio desta entrega."};
+      }
       faceAuth = { proof:active.proof, startedAt: new Date(active.start).toISOString(),
         receivedAt: new Date(active.authenticated).toISOString(), attempt: active.nonceHash };
       await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: null } });
     }
     const assinadoEm = new Date();
+    const archiveRequired=pdfEnabled(empresaId);
     const signaturePayload = JSON.stringify({
+      archiveRequired,
       ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), audit: {
         accepted: true, termVersion: b.termVersion, reviewedDigest: b.review,
         channel: faceAuth ? "FACEIO_AUTH_WEBHOOK" : "PIN",
         ...(faceAuth ? { correlation: faceAuth.proof ? "signed_event_challenge" : "matching_face_and_active_time_window", liveness: faceAuth.proof ? "issuer_attested" : "not_verified_by_server" } : {}),
       },
-      method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth,
+      method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth, presencial,
     });
+    const seal=sealSignature(signaturePayload,key);
+    let archive;
+    if (archiveRequired) {
+      const profile=await tx.colaborador.findFirst({where:{id:c.id,empresaId},select:{
+        cpf:true,cargo:true,setor:{select:{nome:true}},unidade:{select:{nome:true}}}});
+      try {
+        archive=await signOriginal(empresaId,signaturePayload,seal.signatureDigest,{
+          cpf:profile?.cpf,cargo:profile?.cargo,setor:profile?.setor?.nome,unidade:profile?.unidade?.nome});
+      } catch {
+        await log("PDF_FALHOU", e.id, faceAuth?.attempt);
+        return fail("Falha ao assinar o PDF. A ficha permanece pendente. Confira o certificado da empresa.",503);
+      }
+    }
     await tx.entrega.update({
       where: { id: e.id },
       data: {
         assinado: true, assinaturaTipo: faceAuth ? "eletronica_facial" : "eletronica_pin", assinadoEm, signaturePayload,
-        ...sealSignature(signaturePayload, key),
+        ...seal,
       },
     });
+    if (archive) {
+      await tx.epiPdfOriginal.create({data:archive});
+      await log("PDF_ASSINADO_CERTIFICADO",e.id,faceAuth?.attempt);
+    }
+    if(presencial)await log("PRESENCA_CONFIRMADA_OPERADOR",e.id,faceAuth?.attempt);
     await log(faceAuth ? "ASSINATURA_FACIAL" : "ASSINATURA_PIN", e.id, faceAuth?.attempt);
     return NextResponse.json({ ok: true });
-  });
+  },{timeout:15000});
 }

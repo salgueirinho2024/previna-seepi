@@ -219,7 +219,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
       {!enrollment && faceioPublicId && registered && !deleting && (
         <div className="space-y-2">
           <p className="text-sm">{term}</p>
-          <p className="text-sm">Ao tocar no botão e concluir o reconhecimento facial, você assina esta entrega.</p>
+          <p className="text-sm">Ao tocar no botão, você aceita assinar esta entrega. Após a câmera, devolva o dispositivo ao operador para a conferência presencial, quando solicitada.</p>
           <button type="button" className="btn-primary" disabled={busy || cameraNeedsReload || !review}
             onClick={() => run(() => withWidget(faceioPublicId, async capture => {
               const fields = { colaboradorId, entregaId, review, termVersion: acceptance.version, accept: true };
@@ -229,14 +229,23 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
               const { facialId } = await capture("authenticate");
               reason = "network";
               setMessage("Aguardando confirmação do FACEIO…");
-              for (let i = 0; i < 12; i++) {
-                const result = await request("/api/faceid", { ...fields, token, facialId, action: "finishFace" });
+              let prompt: string | undefined;
+              for (let i = 0; i < 13; i++) {
+                const result = await request("/api/faceid", { ...fields, token, facialId, action: "finishFace", ...(prompt ? {prompt,witness:true} : {}) });
                 if (result?.ok) {
                   setPin("");
                   setAccept(false);
                   setMessage("Entrega assinada por reconhecimento facial.");
                   router.refresh();
                   return;
+                }
+                if (result?.prompt && !prompt) {
+                  prompt = String(result.prompt);
+                  if (!window.confirm(`CONFERÊNCIA DO OPERADOR — 60 segundos\n\nPeça ao colaborador presente para repetir ou sinalizar estas palavras agora:\n\n${prompt}\n\nSomente o operador deve clicar em OK. Confirmo que conferi a identidade e presenciei a resposta correta. Se houver dúvida, cancele.`)) {
+                    reason="declined";
+                    throw new Error("Presença não confirmada. A entrega permanece sem assinatura.");
+                  }
+                  continue;
                 }
                 if (!result?.pending) break;
                 await new Promise(resolve => setTimeout(resolve, 1500));
