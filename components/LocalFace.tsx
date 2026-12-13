@@ -38,6 +38,7 @@ export function LocalFace({
   entregaId?: string;
   review?: string;
 }) {
+  const [points, setPoints] = useState<{x:number;y:number}[]>([]);
   const video = useRef<HTMLVideoElement>(null),
     run = useRef(0);
   const [busy, setBusy] = useState(false),
@@ -45,6 +46,7 @@ export function LocalFace({
     [msg, setMsg] = useState(""),
     [accepted, setAccepted] = useState(false);
   function stop() {
+    setPoints([]);
     const v = video.current;
     if (v) {
       (v.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
@@ -152,6 +154,7 @@ export function LocalFace({
             )
             .withFaceLandmarks();
           if (n !== run.current) return;
+          setPoints(faces.length === 1 ? faces[0].landmarks.positions.map((p: {x:number;y:number}) => ({x:p.x,y:p.y})) : []);
           hits =
             faces.length === 1 &&
             matches(faces[0].landmarks.positions, pose, true)
@@ -241,7 +244,7 @@ export function LocalFace({
           <div className="w-full max-w-md rounded-3xl border border-emerald-400/30 bg-slate-900 p-6 text-white shadow-2xl space-y-4 text-center">
           <img src="/logo.png" alt="Previna-Se" className="mx-auto h-14 w-14 object-contain" />
           <h2 className="text-xl font-bold">Previna-Se · Identidade digital</h2>
-          <div className="relative overflow-hidden rounded-3xl ring-2 ring-emerald-400/60">
+          <div className="relative mx-auto max-w-xs aspect-square overflow-hidden rounded-3xl ring-2 ring-emerald-400/60">
           <video
             muted
             playsInline
@@ -249,7 +252,13 @@ export function LocalFace({
             hidden={!busy || sending}
             className="mx-auto w-full max-w-xs aspect-square object-cover rounded-xl -scale-x-100"
           />
-          {busy && !sending && <div aria-hidden="true" className="pointer-events-none absolute inset-0 border-4 border-emerald-400/30 rounded-3xl animate-pulse" />}
+          {busy && !sending && <svg aria-hidden="true" viewBox="0 0 320 320" className="pointer-events-none absolute inset-0 h-full w-full -scale-x-100">
+            <g stroke="#6ee7b7" strokeWidth="1.2" fill="none" opacity=".85">
+              {[[0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16],[17,18,19,20,21],[22,23,24,25,26],[27,28,29,30,33],[31,32,33,34,35],[36,37,38,39,40,41,36],[42,43,44,45,46,47,42],[48,49,50,51,52,53,54,55,56,57,58,59,48],[0,17,36,31,48,8,54,35,45,26,16],[21,27,22],[39,30,42],[31,33,35],[33,51]].map((line,i)=>points.length===68 && <polyline key={i} points={line.map(j=>`${points[j].x},${points[j].y}`).join(" ")} />)}
+            </g>
+            {points.map((p,i)=><circle key={i} cx={p.x} cy={p.y} r="1.8" fill="#a7f3d0" />)}
+            <path d="M24 70V24H70 M250 24H296V70 M24 250V296H70 M250 296H296V250" stroke="#34d399" strokeWidth="3" fill="none" strokeLinecap="round" />
+          </svg>}
           </div>
           <p role="status" className="text-emerald-300">{msg}</p>
           {!sending && <button type="button" className="rounded-full border border-slate-500 px-5 py-2" onClick={()=>{run.current++;stop();setBusy(false);setAccepted(false);setMsg("Captura cancelada.");}}>Cancelar</button>}

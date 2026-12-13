@@ -5,6 +5,7 @@ import {authOptions} from "@/lib/auth";
 import {prisma} from "@/lib/prisma";
 import {automatic,config,createSession,decision,evaluate,lifetime} from "@/lib/didit";
 import {receipt,reviewSeal,sealSignature} from "@/lib/receipt";
+import {validCnpj} from "@/lib/cnpj";
 import {diditAcceptance,hasCA} from "@/lib/acceptance";
 
 export const runtime="nodejs";
@@ -57,6 +58,7 @@ export async function POST(req:Request){
    if(entregaId){
      const e=await prisma.entrega.findFirst({where:{...scope,id:entregaId,assinado:false,signaturePayload:null},
        include:{empresa:true,itens:{include:{item:true}}}});
+     if(e && !validCnpj(e.empresa.cnpj))return deny("CNPJ da empresa ausente ou inválido.");
      if(!e||!e.itens.length||e.itens.some(i=>!hasCA(i.item.ca)||i.item.empresaId!==empresaId))return deny();
      review=reviewSeal(receipt(e,c,diditAcceptance),operador,key);
      if(review!==b.review)return deny("Reabra a ficha para conferir as alterações.");
@@ -105,6 +107,7 @@ export async function POST(req:Request){
      if(!source)return deny("Referência facial desconhecida. Solicite revisão.");
      await tx.$queryRaw`SELECT id FROM "Entrega" WHERE id=${entregaId} AND "empresaId"=${empresaId} FOR UPDATE`;
      const e=await tx.entrega.findFirst({where:{...scope,id:entregaId,assinado:false,signaturePayload:null},include:{empresa:true,itens:{include:{item:true}}}});
+     if(e && !validCnpj(e.empresa.cnpj))return deny("CNPJ da empresa ausente ou inválido.");
      if(!e||!e.itens.length||e.itens.some(i=>i.item.empresaId!==empresaId||!hasCA(i.item.ca)))return deny();
      const snap=receipt(e,person,diditAcceptance);
      if(reviewSeal(snap,operador,key)!==old.review)return deny("Ficha alterada. É preciso conferir novamente.");

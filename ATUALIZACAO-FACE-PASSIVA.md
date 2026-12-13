@@ -1,0 +1,7 @@
+# Previna-Se Face ID
+
+A malha de 68 pontos acompanha a captura local, sem alterar a comparação no servidor. O modo local continua exigindo movimentos: não é prova de vida passiva. O fluxo Didit existente usa decisão PASSIVE e correspondência com sessão vinculada ao colaborador. A câmera hospedada pela Didit tem interface própria; a malha local não aparece nela.
+
+Para testar o fluxo passivo em homologação, configure na Vercel DIDIT_EMPRESA_ID com o ID da empresa de teste, DIDIT_API_KEY, DIDIT_ENROLL_WORKFLOW_ID e DIDIT_MATCH_WORKFLOW_ID (fluxos distintos), NEXTAUTH_URL HTTPS e EPI_SIGNATURE_SECRET existente. Remova a empresa de teste de EPI_LOCAL_EMPRESA_ID (o modo local tem precedência). Execute prisma/sql/didit-06.sql se ainda não aplicado. Configure o provedor para prova de vida PASSIVE e comparação 1:1 com a referência cadastrada. Confirme o contrato real da API e a disponibilidade do recurso; não foi testado com credenciais. Cadastre novamente os colaboradores no provedor, sem apagar os registros locais ou assinaturas antigas. Não migre produção até validar a recusa de pessoa diferente, foto, vídeo e sessão repetida, além de revisar duplicidade e bloqueio no fluxo Didit (não equivalentes aos controles locais).
+
+Testes: npm run typecheck, npm test, npm run build. Este pacote não inclui prova de vida passiva local, certificação, nem garantia contra fraude. Não foram executados testes de câmera ou build neste ambiente.
