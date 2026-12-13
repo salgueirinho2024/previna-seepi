@@ -28,10 +28,10 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  deliveries[0].itens[0].item.ca=null;
  assert.equal((await post(sign,{...args[0],review:reviewSeal(receipt(deliveries[0],c),"u",key),action:"startFace"})).status,422);
  deliveries[0].itens[0].item.ca="12345";
- for(const reason of ["camera","mismatch"]){
+ for(const reason of ["camera","pad","mismatch"]){
    const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
-   const op=reason==="camera"?{action:"cancelFace",reason}:{action:"finishFace",facialId:"other"};
-   assert.equal((await post(sign,{...args[0],...op,token})).status,reason==="camera"?200:403);
+   const op=reason!=="mismatch"?{action:"cancelFace",reason}:{action:"finishFace",facialId:"other"};
+   assert.equal((await post(sign,{...args[0],...op,token})).status,reason!=="mismatch"?200:403);
    await post(hook,{eventName:"AUTH",appId:"fio-test",facialId:"person"});
    assert.equal((await post(sign,{...args[0],action:"finishFace",facialId:"person",token})).status,409);
    assert.ok(!deliveries[0].assinado);
@@ -53,5 +53,25 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  assert.equal(deliveries[0].assinaturaTipo,"eletronica_facial");
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
  assert.ok(!deliveries[1].assinado);
- assert.deepEqual(events,["CA_INVALIDO","TENTATIVA_INICIADA","CAMERA_INTERROMPIDA","TENTATIVA_INICIADA","ROSTO_DIVERGENTE","TENTATIVA_INICIADA","AUTH_RECEBIDO","ASSINATURA_FACIAL"]);
+ assert.deepEqual(events,["CA_INVALIDO","TENTATIVA_INICIADA","CAMERA_INTERROMPIDA","TENTATIVA_INICIADA","ALERTA_PAD_CLIENTE","TENTATIVA_INICIADA","ROSTO_DIVERGENTE","TENTATIVA_INICIADA","AUTH_RECEBIDO","ASSINATURA_FACIAL"]);
+ process.env.EPI_PROOF_MODE="strict";
+ assert.equal((await post(sign,{...args[1],action:"startFace"})).status,503);
+ const crypto=require("node:crypto");
+ const {privateKey,publicKey}=crypto.generateKeyPairSync("ed25519");
+ process.env.EPI_PROOF_PUBLIC_KEY=publicKey.export({type:"spki",format:"der"}).toString("base64");
+ const next=await (await post(sign,{...args[1],action:"startFace"})).json();
+ const auth={eventName:"AUTH",appId:"fio-test",facialId:"person"};
+ assert.equal((await post(hook,auth)).status,422);
+ const {sha}=require("../lib/individual-proof.ts");
+ const p={challenge:next.challenge,subject:sha(JSON.stringify([auth.appId,auth.facialId,next.challenge])),eventId:"event-test",observedAt:Date.now(),live:true};
+ p.signature=crypto.sign(null,Buffer.from(JSON.stringify(["epi-proof-v1",auth.appId,"AUTH",p.challenge,p.subject,p.eventId,p.observedAt,true])),privateKey).toString("base64url");
+ for(const change of [{live:false},{eventId:"different"},{challenge:"f".repeat(64)},{observedAt:1},{subject:"a".repeat(64)}]){
+   assert.equal((await post(hook,{...auth,epiProof:{...p,...change}})).status,422);
+ }
+ const done={...args[1],...finish,token:next.token};
+ assert.equal((await post(sign,done)).status,202);
+ assert.equal((await post(hook,{...auth,epiProof:p})).status,200);
+ assert.equal((await post(sign,done)).status,200);
+ assert.equal(JSON.parse(deliveries[1].signaturePayload).audit.liveness,"issuer_attested");
+ assert.equal(events.filter(x=>x==="AUTH_ATESTADO").length,1);
 });

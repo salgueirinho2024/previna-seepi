@@ -1,8 +1,10 @@
+import { proofSchema } from "./individual-proof";
 import { z } from "zod";
 import { createHash } from "node:crypto";
 
 const schema = z.object({
-  version: z.literal("delivery-v2"), entregaId: z.string(), operator: z.string(), closed: z.boolean().optional(), review: z.string(), fingerprint: z.string(),
+  version: z.literal("delivery-v3"), strict: z.boolean(),
+  proof:proofSchema.extend({appId:z.string(),keyId:z.string()}).optional(), entregaId: z.string(), operator: z.string(), closed: z.boolean().optional(), review: z.string(), fingerprint: z.string(),
   nonceHash: z.string(), start: z.number(), authenticated: z.number().optional()
 });
 export const hashNonce = (token: string) => createHash("sha256").update(token).digest("hex");

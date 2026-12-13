@@ -1,3 +1,4 @@
+import { challenge, issuerReady, required, type Evidence } from "@/lib/individual-proof";
 import { acceptance, hasCA } from "@/lib/acceptance";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
@@ -14,7 +15,7 @@ export const runtime = "nodejs";
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("cancelFace"), colaboradorId: z.string().min(1).max(128),
     entregaId: z.string().min(1).max(128), token: z.string().regex(/^[a-f0-9]{64}$/),
-    reason: z.enum(["camera", "timeout", "network"]) }),
+    reason: z.enum(["camera", "timeout", "network", "pad"]) }),
   z.object({ action: z.literal("enroll"), colaboradorId: z.string().min(1).max(128), pin: z.string().regex(/^\d{8,12}$/) }),
   z.object({
     action: z.literal("sign"),
@@ -68,7 +69,7 @@ export async function POST(req: Request) {
       if (!a || a.closed || a.entregaId !== b.entregaId || a.operator !== operator || !equal(a.nonceHash, hashNonce(b.token)))
         return fail("Tentativa encerrada ou inválida.", 409);
       await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: JSON.stringify({ ...a, closed: true }) } });
-      await log(({camera:"CAMERA_INTERROMPIDA",timeout:"TEMPO_ESGOTADO",network:"FALHA_DE_COMUNICACAO"})[b.reason], a.entregaId, a.nonceHash);
+      await log(({pad:"ALERTA_PAD_CLIENTE",camera:"CAMERA_INTERROMPIDA",timeout:"TEMPO_ESGOTADO",network:"FALHA_DE_COMUNICACAO"})[b.reason], a.entregaId, a.nonceHash);
       return NextResponse.json({ ok: true });
     }
     if (b.action === "enroll" || b.action === "sign") {
@@ -105,22 +106,23 @@ export async function POST(req: Request) {
       await log("CA_INVALIDO", e.id);
       return fail("Confira o número do CA de cada EPI antes de assinar.", 422);
     }
-    let faceAuth: { startedAt: string; receivedAt: string; attempt: string } | undefined;
+    let faceAuth: { startedAt: string; receivedAt: string; attempt: string; proof?: Evidence } | undefined;
     if (b.action !== "sign") {
       const config = faceioForCompany(empresaId);
       const fp = c.faceioFingerprint;
       if (!config || !fp || c.faceioDeleting || !c.faceioEncryptedId) return fail("Cadastro facial indisponível.", 409);
       const active = currentAttempt(c.faceChallenge, fp);
       if (b.action === "startFace") {
+        if (required() && !issuerReady()) return fail("Prova individual indisponível. Use a ficha impressa.",503);
         if (active) return fail("Há uma tentativa em andamento. Aguarde até dois minutos.", 409);
         const token = randomBytes(32).toString("hex");
-        const faceChallenge = JSON.stringify({ version: "delivery-v2", entregaId: e.id, operator, review: b.review, fingerprint: fp,
+        const faceChallenge = JSON.stringify({ version: "delivery-v3", strict: required(), entregaId: e.id, operator, review: b.review, fingerprint: fp,
           nonceHash: hashNonce(token), start: Date.now() });
         await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge } });
         await log("TENTATIVA_INICIADA", e.id, hashNonce(token));
-        return NextResponse.json({ token });
+        return NextResponse.json({ token, challenge: challenge(b.review,hashNonce(token)) });
       }
-      if (!active || active.closed || active.entregaId !== e.id || active.operator !== operator || !equal(active.review, b.review) || !equal(active.nonceHash, hashNonce(b.token)))
+      if (!active || active.strict !== required() || active.closed || active.entregaId !== e.id || active.operator !== operator || !equal(active.review, b.review) || !equal(active.nonceHash, hashNonce(b.token)))
         return fail("Tentativa inválida ou expirada. Reabra a ficha.", 409);
       if (!facialIdCandidates(b.facialId, config.appId).some(id => equal(fingerprint(config, id), fp))) {
         await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: JSON.stringify({ ...active, closed: true }) } });
@@ -128,7 +130,8 @@ export async function POST(req: Request) {
         return fail("O rosto reconhecido não corresponde ao colaborador desta entrega.", 403);
       }
       if (!active.authenticated) return NextResponse.json({ pending: true }, { status: 202 });
-      faceAuth = { startedAt: new Date(active.start).toISOString(),
+      if (active.strict && !active.proof) return fail("Comprovante individual ausente.",409);
+      faceAuth = { proof:active.proof, startedAt: new Date(active.start).toISOString(),
         receivedAt: new Date(active.authenticated).toISOString(), attempt: active.nonceHash };
       await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: null } });
     }
@@ -137,7 +140,7 @@ export async function POST(req: Request) {
       ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), audit: {
         accepted: true, termVersion: b.termVersion, reviewedDigest: b.review,
         channel: faceAuth ? "FACEIO_AUTH_WEBHOOK" : "PIN",
-        ...(faceAuth ? { correlation: "matching_face_and_active_time_window", liveness: "not_verified_by_server" } : {}),
+        ...(faceAuth ? { correlation: faceAuth.proof ? "signed_event_challenge" : "matching_face_and_active_time_window", liveness: faceAuth.proof ? "issuer_attested" : "not_verified_by_server" } : {}),
       },
       method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth,
     });

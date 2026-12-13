@@ -1,3 +1,4 @@
+import { required, validateProof } from "@/lib/individual-proof";
 import { currentAttempt } from "@/lib/delivery-auth";
 import { facialIdCandidates, eventSchema, faceioConfig, fingerprint, webhookAuthorized } from "@/lib/faceio";
 import { prisma } from "@/lib/prisma";
@@ -14,7 +15,8 @@ export async function POST(req: Request) {
     return new Response(null, { status: 415 });
   }
 
-  const event = eventSchema.safeParse(await req.json().catch(() => null));
+  const input = await req.json().catch(() => null);
+  const event = eventSchema.safeParse(input);
   if (!event.success || event.data.appId !== config.appId) {
     return new Response(null, { status: 400 });
   }
@@ -30,13 +32,16 @@ export async function POST(req: Request) {
     const c = matches.length === 1 ? matches[0] : undefined;
     if (c?.faceioFingerprint) {
       const a = currentAttempt(c.faceChallenge, c.faceioFingerprint, now);
-      if (a && !a.closed && !a.authenticated) await prisma.$transaction(async tx => {
+      if (!a || a.closed || a.authenticated || a.strict !== required()) return new Response(null,{status:200});
+      const proof = a.strict ? validateProof(input.epiProof,config.appId,event.data.facialId,a,now) : undefined;
+      if (a.strict && !proof) return new Response(null,{status:422});
+      await prisma.$transaction(async tx => {
         const changed = await tx.colaborador.updateMany({
         where: { id: c.id, empresaId, faceioFingerprint: c.faceioFingerprint, faceChallenge: c.faceChallenge, faceioDeleting: false },
-        data: { faceChallenge: JSON.stringify({ ...a, authenticated: now }) }
+        data: { faceChallenge: JSON.stringify({ ...a, proof, authenticated: now }) }
         });
         if (changed.count) await tx.epiAudit.create({ data: { empresaId, colaboradorId: c.id,
-          entregaId: a.entregaId, tentativa: a.nonceHash, evento: "AUTH_RECEBIDO" } });
+          entregaId: a.entregaId, tentativa: a.nonceHash, evento: proof ? "AUTH_ATESTADO" : "AUTH_RECEBIDO" } });
       });
     }
   }

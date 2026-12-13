@@ -244,6 +244,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
               reason = "timeout";
               throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
               } catch (error) {
+                if (reason === "camera" && typeof error === "number" && getWidgetErrorName(error) === "PAD_ATTACK") reason = "pad";
                 await request("/api/faceid", { action: "cancelFace", colaboradorId, entregaId, token, reason }).catch(() => null);
                 throw error;
               }

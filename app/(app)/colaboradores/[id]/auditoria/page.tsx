@@ -3,6 +3,8 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
 const labels: Record<string,string> = {
+  ALERTA_PAD_CLIENTE:"Alerta de apresentação suspeita informado pela câmera",
+  AUTH_ATESTADO:"Evento com atestado individual verificado",
   VINCULO_CRIADO:"Cadastro facial vinculado", VINCULO_REMOVIDO:"Vínculo facial removido",
   CA_INVALIDO:"Assinatura bloqueada por CA", TENTATIVA_INICIADA:"Autenticação iniciada",
   CAMERA_INTERROMPIDA:"Câmera interrompida", TEMPO_ESGOTADO:"Tempo de espera esgotado",
@@ -23,6 +25,8 @@ export default async function Historico({params,searchParams}:{
   if(!admin)notFound();
   const employee=await prisma.colaborador.findFirst({where:{id,empresaId},select:{nome:true}});
   if(!employee)notFound();
+  try {
+  if (!prisma.epiAudit) throw Object.assign(new Error(),{code:"CLIENT"});
   const rows=await prisma.epiAudit.findMany({where:{empresaId,colaboradorId:id,
     ...(antes?{id:{lt:BigInt(antes)}}:{})},orderBy:{id:"desc"},take:51});
   const operators=await prisma.user.findMany({where:{empresaId,id:{in:rows.flatMap(r=>r.operador?[r.operador]:[])}},select:{id:true,name:true}});
@@ -46,4 +50,22 @@ export default async function Historico({params,searchParams}:{
     {antes&&<a className="btn-secondary" href={`/colaboradores/${id}/auditoria`}>Mais recentes</a>}
     {rows.length>50&&<a className="btn-secondary" href={`?antes=${rows[49].id}`}>Eventos anteriores →</a>}
   </main>;
+  } catch (error) {
+    const raw=(error as {code?:string})?.code;
+    const code=raw && /^(P[0-9]{4}|CLIENT)$/.test(raw)?raw:"AUDIT";
+    console.error("epi-audit-read",code);
+    const help:Record<string,string>={
+      CLIENT:"Regenere o Prisma Client no build e publique novamente.",
+      P2021:"Confira se a tabela EpiAudit existe na base de produção.",
+      P2022:"Confira as colunas da tabela EpiAudit.",
+      P1010:"Confira as permissões de leitura da conexão.",
+      P1001:"Não foi possível conectar ao banco. Tente novamente.",
+      P1017:"A conexão foi encerrada. Recarregue a página.",
+    };
+    return <main className="card mx-auto my-8 max-w-xl space-y-4 p-6">
+      <h1>Histórico indisponível · {code}</h1>
+      <p>{help[code]??"Consulte os logs da Vercel e confira o diagnóstico da auditoria no Neon."}</p>
+      <a className="btn-secondary" href={`/colaboradores/${id}`}>← Voltar ao cadastro</a>
+    </main>;
+  }
 }
