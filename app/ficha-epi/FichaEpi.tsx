@@ -1,3 +1,6 @@
+import {localAcceptance} from "@/lib/acceptance";
+import {local} from "@/lib/local-config";
+import {LocalFace} from "@/components/LocalFace";
 import {diditAcceptance} from "@/lib/acceptance";
 import {automatic} from "@/lib/didit";
 import {Didit} from "@/components/Didit";
@@ -43,7 +46,7 @@ export default async function FichaEpi({
   const missingCA = entrega?.itens.filter(i => !hasCA(i.item.ca)).map(i => i.item.nome) ?? [];
   const secret = process.env.EPI_SIGNATURE_SECRET;
   const review = entrega && !entrega.assinado && !missingCA.length && secret && secret.length >= 32
-    ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador, useDidit ? diditAcceptance : undefined), session.user.id, secret)
+    ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador, local(colaborador.empresaId) ? localAcceptance : useDidit ? diditAcceptance : undefined), session.user.id, secret)
     : undefined;
 
   // Uma linha por item entregue, na ordem cronológica das entregas.
@@ -167,7 +170,7 @@ export default async function FichaEpi({
           <a className="btn-secondary mt-3 inline-flex print:hidden" href={`/api/assinatura-pdf/${entregaId}?view=audit`}>Baixar evidências da assinatura (JSON)</a>}
         {entrega && !entrega.assinado && missingCA.length > 0 &&
           <p role="alert" className="my-4 rounded-lg bg-amber-50 p-4 text-amber-900">Assinatura eletrônica bloqueada. Confira o CA no cadastro, corrija e reabra a ficha. Itens: {missingCA.join(", ")}.</p>}
-        {entregaId && !colaborador.entregas[0]?.assinado && (useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} entregaId={entregaId} review={review} /> : <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
+        {entregaId && !colaborador.entregas[0]?.assinado && (local(colaborador.empresaId) ? <LocalFace colaboradorId={colaborador.id} linked={!!colaborador.faceTemplate?.startsWith("local7:")} entregaId={entregaId} review={review} /> : useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} entregaId={entregaId} review={review} /> : <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
           faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
           registered={!!colaborador.faceioFingerprint} deleting={colaborador.faceioDeleting} />)}
         {/* Declaração e assinatura */}

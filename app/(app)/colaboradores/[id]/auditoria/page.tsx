@@ -3,6 +3,9 @@ import { prisma } from "@/lib/prisma";
 import { requireSession } from "@/lib/session";
 
 const labels: Record<string,string> = {
+  LOCAL_INICIO:"Desafio de movimentos iniciado", LOCAL_ASSINADA:"Entrega assinada · facial experimental",
+  LOCAL_REMOVIDA:"Referência local removida", LOCAL_CADASTRADA:"Referência facial local cadastrada",
+  LOCAL_RECUSADA:"Conferência facial ou de movimentos recusada",
   DIDIT_INICIO:"Sessão Didit iniciada",DIDIT_ASSINADA:"Prova de vida e comparação aprovadas · entrega assinada",
   DIDIT_RECUSADA:"Resultado Didit não aceito",DIDIT_VINCULADA:"Cadastro Didit vinculado",DIDIT_REVOGADA:"Vínculo local Didit desativado",
   DESAFIO_PRESENCIAL:"Desafio presencial apresentado", PRESENCA_CONFIRMADA_OPERADOR:"Presença confirmada pelo operador",

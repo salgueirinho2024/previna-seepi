@@ -1,3 +1,5 @@
+import {local} from "@/lib/local-config";
+import {LocalFace} from "@/components/LocalFace";
 import {automatic} from "@/lib/didit";
 import {Didit} from "@/components/Didit";
 import { faceioForCompany } from "@/lib/faceio";
@@ -96,7 +98,7 @@ export default async function ColaboradorDetalhePage({
             Cadastro facial e assinatura eletrônica
           </h2>
           <a className="btn-secondary" href={`/colaboradores/${colaborador.id}/auditoria`}>Ver histórico de assinaturas</a>
-          {useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} /> : <FaceId colaboradorId={colaborador.id} enrollment
+          {local(colaborador.empresaId) ? <LocalFace colaboradorId={colaborador.id} linked={!!colaborador.faceTemplate?.startsWith("local7:")}  /> : useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} /> : <FaceId colaboradorId={colaborador.id} enrollment
             faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
             hasPin={!!colaborador.signaturePin} registered={!!colaborador.faceioFingerprint}
             deleting={colaborador.faceioDeleting} hasPendingEnrollment={!!colaborador.faceioEnrollment} legacy={!!colaborador.faceTemplate} />}

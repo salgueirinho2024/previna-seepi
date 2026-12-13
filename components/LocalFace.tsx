@@ -1,0 +1,256 @@
+"use client";
+import { useEffect, useRef, useState } from "react";
+import { localAcceptance as terms } from "@/lib/acceptance";
+import { matches, poses, Pose } from "@/lib/local-motion";
+
+let loading: Promise<any> | undefined;
+function models() {
+  return (loading ??= (async () => {
+    if (!(window as any).faceapi)
+      await new Promise<void>((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "/face-local/face-api.js";
+        script.onload = () => resolve();
+        script.onerror = () =>
+          reject(Error("Falha ao carregar a câmera. Recarregue a página."));
+        document.head.appendChild(script);
+      });
+    const api = (window as any).faceapi;
+    await Promise.all(
+      [api.nets.tinyFaceDetector, api.nets.faceLandmark68Net].map((n) =>
+        n.loadFromUri("/face-local"),
+      ),
+    );
+    return api;
+  })().catch((e) => {
+    loading = undefined;
+    throw e;
+  }));
+}
+export function LocalFace({
+  colaboradorId,
+  linked,
+  entregaId,
+  review,
+}: {
+  colaboradorId: string;
+  linked: boolean;
+  entregaId?: string;
+  review?: string;
+}) {
+  const video = useRef<HTMLVideoElement>(null),
+    run = useRef(0);
+  const [busy, setBusy] = useState(false),
+    [sending, setSending] = useState(false),
+    [msg, setMsg] = useState(""),
+    [accepted, setAccepted] = useState(false);
+  function stop() {
+    const v = video.current;
+    if (v) {
+      (v.srcObject as MediaStream | null)?.getTracks().forEach((t) => t.stop());
+      v.srcObject = null;
+    }
+  }
+  const stream = useRef<MediaStream | null>(null);
+  useEffect(
+    () => () => {
+      run.current++;
+      stream.current?.getTracks().forEach((t) => t.stop());
+    },
+    [],
+  );
+  async function post(data: object) {
+    const r = await fetch("/api/local-face", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ colaboradorId, entregaId, review, ...data }),
+    });
+    const result = await r.json();
+    if (!r.ok) throw Error(result.error);
+    return result;
+  }
+  async function start(remove = false) {
+    if (
+      remove &&
+      !confirm(
+        "Remover a referência facial local? As fichas assinadas serão preservadas.",
+      )
+    )
+      return;
+    const n = ++run.current;
+    setBusy(true);
+    setMsg("Preparando…");
+    try {
+      if (remove) {
+        setSending(true);
+        await post({ action: "revoke" });
+        location.reload();
+        return;
+      }
+      const api = await models();
+      if (n !== run.current) return;
+      if (!navigator.mediaDevices?.getUserMedia)
+        throw Error("Use HTTPS e permita o acesso à câmera.");
+      const media = await navigator.mediaDevices.getUserMedia({
+        video: { facingMode: "user" },
+        audio: false,
+      });
+      if (n !== run.current) {
+        media.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      stream.current = media;
+      const v = video.current!;
+      v.srcObject = media;
+      await v.play();
+      if (n !== run.current) return;
+      const consent = { accept: true, version: terms.version };
+      const { steps, nonce }: { steps: Pose[]; nonce: string } = await post({
+        action: "start",
+        ...consent,
+      });
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 320;
+      const ctx = canvas.getContext("2d")!,
+        frames: string[] = [];
+      const deadline = Date.now() + 105000;
+      for (const pose of steps) {
+        let hits = 0;
+        const instruction = frames.length + 1 + "/5 · " + poses[pose];
+        while (hits < 2) {
+          if (n !== run.current) return;
+          if (Date.now() > deadline || !media.active)
+            throw Error(
+              "Tempo encerrado ou câmera interrompida. Tente novamente.",
+            );
+          setMsg(instruction);
+          await new Promise((r) => setTimeout(r, 180));
+          if (n !== run.current) return;
+          const w = v.videoWidth,
+            h = v.videoHeight,
+            s = Math.min(w, h);
+          ctx.drawImage(v, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 320, 320);
+          const faces = await api
+            .detectAllFaces(
+              canvas,
+              new api.TinyFaceDetectorOptions({
+                inputSize: 320,
+                scoreThreshold: 0.4,
+              }),
+            )
+            .withFaceLandmarks();
+          if (n !== run.current) return;
+          hits =
+            faces.length === 1 && matches(faces[0].landmarks.positions, pose)
+              ? hits + 1
+              : 0;
+          if (faces.length !== 1) {
+            setMsg("Aproxime-se e mantenha apenas um rosto no quadro.");
+            await new Promise((r) => setTimeout(r, 450));
+          }
+        }
+        frames.push(canvas.toDataURL("image/jpeg", 0.87).split(",")[1]);
+      }
+      if (n !== run.current) return;
+      stop();
+      setSending(true);
+      setMsg("Conferindo no servidor…");
+      await post({ ...consent, action: "finish", nonce, frames });
+      location.reload();
+    } catch (e) {
+      if (n === run.current)
+        setMsg(
+          e instanceof DOMException
+            ? "Câmera indisponível. Confira a permissão e tente novamente."
+            : e instanceof Error
+              ? e.message
+              : "Confira a conexão.",
+        );
+    } finally {
+      if (n === run.current) {
+        stop();
+        setBusy(false);
+        setSending(false);
+        setAccepted(false);
+      }
+    }
+  }
+  if (entregaId && !linked)
+    return (
+      <p>
+        Solicite o cadastro facial local ao administrador ou use a ficha em
+        papel.
+      </p>
+    );
+  if (entregaId && !review)
+    return <p>Assinatura indisponível. Confira a ficha e a configuração.</p>;
+  return (
+    <section className="my-4 rounded-xl border p-4 space-y-3 print:hidden">
+      <h3 className="font-semibold">Facial local · piloto experimental</h3>
+      {!entregaId && linked ? (
+        <>
+          <p>Referência local cadastrada.</p>
+          <button
+            type="button"
+            className="btn-secondary"
+            disabled={busy}
+            onClick={() => start(true)}
+          >
+            Remover cadastro local
+          </button>
+        </>
+      ) : (
+        <>
+          <p className="text-sm">{terms.notice}</p>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={accepted}
+              disabled={busy}
+              onChange={(e) => setAccepted(e.target.checked)}
+            />{" "}
+            {entregaId
+              ? terms.text
+              : "Escolho cadastrar meu rosto para futuras entregas. O administrador conferiu minha identidade presencialmente."}
+          </label>
+          <video
+            muted
+            playsInline
+            ref={video}
+            hidden={!busy || sending}
+            className="mx-auto w-full max-w-xs aspect-square object-cover rounded-xl -scale-x-100"
+          />
+          {!busy ? (
+            <button
+              type="button"
+              className="btn-primary"
+              disabled={!accepted}
+              onClick={() => start()}
+            >
+              {entregaId ? "Assinar esta entrega" : "Cadastrar rosto"}
+            </button>
+          ) : (
+            !sending && (
+              <button
+                type="button"
+                className="btn-secondary"
+                onClick={() => {
+                  run.current++;
+                  stop();
+                  setBusy(false);
+                  setAccepted(false);
+                  setMsg("Captura cancelada.");
+                }}
+              >
+                Cancelar
+              </button>
+            )
+          )}
+        </>
+      )}
+      <p role="status" className="font-semibold">
+        {msg}
+      </p>
+    </section>
+  );
+}

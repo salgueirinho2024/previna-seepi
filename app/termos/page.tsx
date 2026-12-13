@@ -11,6 +11,7 @@ export default function Termos() {
       <section className="space-y-2">
         <h2 className="font-semibold">Confirmação do recebimento</h2>
         <p>Adesão por entrega · {acceptance.version}</p><p>{acceptance.text}</p>
+        <p>No piloto facial local, o servidor compara o rosto e confere movimentos solicitados para cada ficha. Esse procedimento experimental não certifica presença física. Mantenha supervisão presencial e ofereça a opção em papel.</p>
         <p>Confira os equipamentos, CAs e quantidades. Se houver divergência, solicite correção antes de confirmar. O aceite por reconhecimento facial ou, onde disponível, PIN individual registra a manifestação de vontade vinculada à ficha conferida. Use a ficha impressa e a assinatura manuscrita quando preferir. O reconhecimento facial é opcional e a assinatura exige um procedimento de confirmação pela via selecionada.</p>
       </section>
       <section className="space-y-2">

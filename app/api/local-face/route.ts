@@ -1,0 +1,328 @@
+import { getServerSession } from "next-auth";
+import { randomBytes, randomInt, createHash } from "node:crypto";
+import { z } from "zod";
+import { authOptions } from "@/lib/auth";
+import { prisma } from "@/lib/prisma";
+import { local } from "@/lib/local-config";
+import { matches, similar, Pose } from "@/lib/local-motion";
+import { encrypt, decrypt } from "@/lib/local-template";
+import { receipt, reviewSeal, sealSignature } from "@/lib/receipt";
+import { localAcceptance, hasCA } from "@/lib/acceptance";
+
+export const runtime = "nodejs";
+export const maxDuration = 30;
+const id = z.string().min(1).max(128);
+const input = z
+  .object({
+    action: z.enum(["start", "finish", "revoke"]),
+    colaboradorId: id,
+    entregaId: id.optional(),
+    review: z.string().length(64).optional(),
+    accept: z.literal(true).optional(),
+    version: z.literal(localAcceptance.version).optional(),
+    nonce: z.string().length(64).optional(),
+    frames: z
+      .array(
+        z
+          .string()
+          .max(140000)
+          .regex(/^[A-Za-z0-9+/]+=*$/),
+      )
+      .length(5)
+      .optional(),
+  })
+  .strict();
+const reply = (data: object, status = 200) =>
+  Response.json(data, { status, headers: { "Cache-Control": "no-store" } });
+const deny = (
+  error = "Tentativa inválida ou expirada. Reabra a ficha.",
+  status = 409,
+) => reply({ error }, status);
+const hash = (v: string) => createHash("sha256").update(v).digest("hex");
+export async function POST(req: Request) {
+  const session = await getServerSession(authOptions);
+  if (!session?.user.empresaId) return deny("Sessão expirada.", 401);
+  const { empresaId, id: operador } = session.user;
+  const secret = process.env.EPI_SIGNATURE_SECRET,
+    hex = process.env.EPI_LOCAL_STORAGE_KEY;
+  if (
+    !local(empresaId) ||
+    !secret ||
+    secret.length < 32 ||
+    !hex ||
+    !/^[a-f0-9]{64}$/i.test(hex) ||
+    !process.env.NEXTAUTH_URL ||
+    req.headers.get("origin") !== new URL(process.env.NEXTAUTH_URL).origin
+  )
+    return deny("Verifique a configuração do piloto.", 403);
+  if (
+    !req.headers.get("content-type")?.startsWith("application/json") ||
+    Number(req.headers.get("content-length")) > 720000
+  )
+    return deny("Envio inválido.", 400);
+  const raw = await req.text();
+  if (raw.length > 720000) return deny("Imagens muito grandes.", 413);
+  try {
+    const parsed = input.safeParse(JSON.parse(raw));
+    if (!parsed.success) return deny("Dados inválidos.", 400);
+    const {
+      action,
+      colaboradorId,
+      entregaId,
+      review,
+      accept,
+      version,
+      nonce,
+      frames,
+    } = parsed.data;
+    const where = { id: colaboradorId, empresaId },
+      scope = { empresaId, colaboradorId },
+      log = { ...scope, operador, entregaId: entregaId ?? null };
+    const key = Buffer.from(hex, "hex"),
+      aad = JSON.stringify(scope);
+    const user = await prisma.user.findFirst({
+      where: { id: operador, empresaId },
+      select: { role: true },
+    });
+    if (!user || ((!entregaId || action === "revoke") && user.role !== "admin"))
+      return deny("Acesso restrito.", 403);
+    const c = await prisma.colaborador.findFirst({
+      where,
+      select: {
+        id: true,
+        nome: true,
+        matricula: true,
+        faceTemplate: true,
+        faceChallenge: true,
+      },
+    });
+    if (!c) return deny();
+    const template = c.faceTemplate;
+    if (template && !template.startsWith("local7:"))
+      return deny("Há um cadastro antigo. Solicite revisão ao administrador.");
+    if (action === "revoke") {
+      if (!template || entregaId) return deny();
+      return await prisma.$transaction(async (tx) => {
+        const changed = await tx.colaborador.updateMany({
+          where: { ...where, faceTemplate: template },
+          data: { faceTemplate: null, faceChallenge: null },
+        });
+        if (!changed.count) return deny();
+        await tx.epiAudit.create({
+          data: { ...log, evento: "LOCAL_REMOVIDA" },
+        });
+        return reply({ ok: true });
+      });
+    }
+    if (!!template !== !!entregaId || !accept || !version) return deny();
+    const binding = hash(
+      JSON.stringify([log, version, review, c.nome, c.matricula, template]),
+    );
+    if (action === "start") {
+      if (entregaId) {
+        const e = await prisma.entrega.findFirst({
+          where: {
+            ...scope,
+            id: entregaId,
+            assinado: false,
+            signaturePayload: null,
+          },
+          include: { empresa: true, itens: { include: { item: true } } },
+        });
+        if (
+          !e ||
+          !e.itens.length ||
+          e.itens.some(
+            (i) =>
+              !hasCA(i.item.ca) ||
+              i.item.empresaId !== empresaId ||
+              i.quantidade < 1,
+          ) ||
+          reviewSeal(receipt(e, c, localAcceptance), operador, secret) !==
+            review
+        )
+          return deny();
+      }
+      const previous = JSON.parse(c.faceChallenge || "null");
+      if (previous?.local === 7 && Date.now() - previous.start < 8000)
+        return deny("Aguarde oito segundos para tentar novamente.");
+      const token = randomBytes(32).toString("hex"),
+        tentativa = hash(token);
+      const options: Pose[] = ["left", "right", "open"];
+      const steps: Pose[] = [
+        "center",
+        options.splice(randomInt(3), 1)[0],
+        "center",
+        options[randomInt(2)],
+        "center",
+      ];
+      const faceChallenge = JSON.stringify({
+        local: 7,
+        binding,
+        tentativa,
+        steps,
+        start: Date.now(),
+      });
+      return await prisma.$transaction(async (tx) => {
+        const changed = await tx.colaborador.updateMany({
+          where: {
+            ...where,
+            faceTemplate: template,
+            faceChallenge: c.faceChallenge,
+          },
+          data: { faceChallenge },
+        });
+        if (!changed.count) return deny();
+        await tx.epiAudit.create({
+          data: { ...log, evento: "LOCAL_INICIO", tentativa },
+        });
+        return reply({ steps, nonce: token });
+      });
+    }
+    if (!nonce || !frames || !c.faceChallenge) return deny();
+    const a = JSON.parse(c.faceChallenge),
+      tentativa = hash(nonce);
+    if (
+      a?.local !== 7 ||
+      a.used ||
+      a.binding !== binding ||
+      a.tentativa !== tentativa ||
+      Date.now() - a.start < 1500 ||
+      Date.now() - a.start > 120000
+    )
+      return deny();
+    const used = JSON.stringify({ ...a, used: true });
+    const claimed = await prisma.colaborador.updateMany({
+      where: {
+        ...where,
+        faceTemplate: template,
+        faceChallenge: c.faceChallenge,
+      },
+      data: { faceChallenge: used },
+    });
+    if (!claimed.count) return deny();
+    const refuse = async () => {
+      await prisma.epiAudit.create({
+        data: { ...log, evento: "LOCAL_RECUSADA", tentativa },
+      });
+      return deny(
+        "Rosto ou movimento não confirmado. Tente com boa iluminação ou use papel.",
+      );
+    };
+    if (new Set(frames).size !== 5) return await refuse();
+    const { analyze } = await import("@/lib/local-inference.cjs");
+    const reference = template ? decrypt(template, key, aad) : null;
+    const vectors: number[][] = [];
+    for (let i = 0; i < 5; i++) {
+      const face = await analyze(frames[i]);
+      if (
+        !face ||
+        !matches(face.points, a.steps[i]) ||
+        !similar(face.vector, reference ?? vectors[0] ?? face.vector)
+      )
+        return await refuse();
+      vectors.push(face.vector);
+    }
+    return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
+      const active = await tx.user.findFirst({
+        where: { id: operador, empresaId },
+        select: { role: true },
+      });
+      const person = await tx.colaborador.findFirst({
+        where: {
+          ...where,
+          faceTemplate: template,
+          faceChallenge: used,
+          nome: c.nome,
+          matricula: c.matricula,
+        },
+      });
+      if (
+        !active ||
+        (!entregaId && active.role !== "admin") ||
+        !person ||
+        Date.now() - a.start > 120000
+      )
+        return deny();
+      if (entregaId) {
+        await tx.$queryRaw`SELECT id FROM "Entrega" WHERE id=${entregaId} AND "empresaId"=${empresaId} FOR UPDATE`;
+        const e = await tx.entrega.findFirst({
+          where: {
+            ...scope,
+            id: entregaId,
+            assinado: false,
+            signaturePayload: null,
+          },
+          include: { empresa: true, itens: { include: { item: true } } },
+        });
+        if (
+          !e ||
+          !e.itens.length ||
+          e.itens.some(
+            (i) =>
+              !hasCA(i.item.ca) ||
+              i.item.empresaId !== empresaId ||
+              i.quantidade < 1,
+          )
+        )
+          return deny();
+        const snap = receipt(e, person, localAcceptance);
+        if (reviewSeal(snap, operador, secret) !== review)
+          return deny("Ficha alterada. Confira novamente.");
+        const assinadoEm = new Date();
+        const signaturePayload = JSON.stringify({
+          ...snap,
+          operador,
+          assinadoEm: assinadoEm.toISOString(),
+          method: "LOCAL",
+          audit: {
+            accepted: true,
+            termVersion: version,
+            reviewedDigest: review,
+            channel: "LOCAL_SERVER_07",
+            liveness: "experimental_motion",
+          },
+          faceAuth: {
+            attempt: tentativa,
+            startedAt: new Date(a.start).toISOString(),
+            movements: a.steps,
+            match: true,
+            certified: false,
+          },
+        });
+        await tx.entrega.update({
+          where: { id: entregaId },
+          data: {
+            assinado: true,
+            assinaturaTipo: "eletronica_facial",
+            assinadoEm,
+            signaturePayload,
+            ...sealSignature(signaturePayload, secret),
+          },
+        });
+      } else {
+        const avg = vectors[0].map(
+          (x, i) => (x + vectors[2][i] + vectors[4][i]) / 3,
+        );
+        await tx.colaborador.update({
+          where: { id: colaboradorId },
+          data: { faceTemplate: encrypt(avg, key, aad), faceChallenge: null },
+        });
+      }
+      await tx.epiAudit.create({
+        data: {
+          ...log,
+          evento: entregaId ? "LOCAL_ASSINADA" : "LOCAL_CADASTRADA",
+          tentativa,
+        },
+      });
+      return reply({ ok: true });
+    });
+  } catch {
+    return deny(
+      "Falha na verificação. Confira a ficha antes de tentar novamente.",
+      503,
+    );
+  }
+}

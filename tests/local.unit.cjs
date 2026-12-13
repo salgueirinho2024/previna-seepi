@@ -1,0 +1,136 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { encrypt, decrypt } = require("../lib/local-template.ts");
+const { receipt, reviewSeal } = require("../lib/receipt.ts");
+const { localAcceptance } = require("../lib/acceptance.ts");
+test("referência criptografada fica restrita à pessoa e à empresa", () => {
+  const key = Buffer.alloc(32, 8),
+    data = encrypt([0.1, 0.3], key, "one");
+  assert.deepEqual(decrypt(data, key, "one"), [0.1, 0.3]);
+  assert.throws(() => decrypt(data, key, "two"));
+  assert.throws(() => decrypt(data, Buffer.alloc(32), "one"));
+});
+test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
+  const empresaId = "test",
+    key = "s".repeat(40),
+    url = "https://example.org";
+  Object.assign(process.env, {
+    NEXTAUTH_URL: url,
+    EPI_LOCAL_EMPRESA_ID: empresaId,
+    EPI_SIGNATURE_SECRET: key,
+    EPI_LOCAL_STORAGE_KEY: "a".repeat(64),
+    DIDIT_EMPRESA_ID: empresaId,
+  });
+  assert.equal(require("../lib/didit.ts").automatic(empresaId), false);
+  const c = { id: "c", nome: "Teste", faceTemplate: null, faceChallenge: null };
+  const e = {
+    id: "e",
+    empresaId,
+    empresa: { nome: "Empresa" },
+    itens: [
+      { id: "1", quantidade: 1, item: { nome: "EPI", ca: "123", empresaId } },
+    ],
+  };
+  let role = "admin",
+    mode = "ok",
+    steps;
+  const db = {
+    user: { findFirst: () => ({ role }) },
+    epiAudit: { create: () => {} },
+    $transaction: (fn) => fn(db),
+    $queryRaw: () => [],
+    colaborador: {
+      findFirst: () => c,
+      update: ({ data }) => Object.assign(c, data),
+      updateMany: ({ data }) => {
+        Object.assign(c, data);
+        return { count: 1 };
+      },
+    },
+    entrega: {
+      findFirst: () => (e.assinado ? null : e),
+      update: ({ data }) => Object.assign(e, data),
+    },
+  };
+  function analyze(s) {
+    const pose = steps[Number(s)];
+    const points = Array.from({ length: 68 }, () => ({ x: 50, y: 0 }));
+    points[36].x = 0;
+    points[45].x = 100;
+    if (mode !== "still") {
+      points[30].x = pose === "left" ? 80 : pose === "right" ? 20 : 50;
+      points[66].y = pose === "open" ? 20 : 0;
+    }
+    return mode === "empty"
+      ? null
+      : { points, vector: Array(128).fill(mode === "other" ? 1 : 0) };
+  }
+  for (const [path, exports] of [
+    [
+      "next-auth",
+      { getServerSession: () => ({ user: { id: "u", empresaId } }) },
+    ],
+    ["../lib/auth.ts", {}],
+    ["../lib/prisma.ts", { prisma: db }],
+    ["../lib/local-inference.cjs", { analyze }],
+  ])
+    require.cache[require.resolve(path)] = { loaded: true, exports };
+  const fn = require("../app/api/local-face/route.ts").POST;
+  const post = (data) =>
+    fn(
+      new Request(url, {
+        method: "POST",
+        headers: { origin: url, "content-type": "application/json" },
+        body: JSON.stringify(data),
+      }),
+    );
+  const base = {
+    colaboradorId: "c",
+    accept: true,
+    version: localAcceptance.version,
+  };
+  async function begin(extra = {}) {
+    c.faceChallenge = null;
+    const r = await post({ ...base, ...extra, action: "start" });
+    assert.equal(r.status, 200);
+    const a = await r.json();
+    steps = a.steps;
+    c.faceChallenge = JSON.stringify({
+      ...JSON.parse(c.faceChallenge),
+      start: Date.now() - 9000,
+    });
+    return {
+      ...base,
+      ...extra,
+      action: "finish",
+      nonce: a.nonce,
+      frames: ["0", "1", "2", "3", "4"],
+    };
+  }
+  assert.equal((await post(await begin())).status, 200);
+  assert.match(c.faceTemplate, /^local7:/);
+  role = "user";
+  assert.equal(
+    (await post({ action: "revoke", colaboradorId: "c" })).status,
+    403,
+  );
+  const extra = {
+    entregaId: e.id,
+    review: reviewSeal(receipt(e, c, localAcceptance), "u", key),
+  };
+  for (mode of ["empty", "still", "other"]) {
+    assert.equal((await post(await begin(extra))).status, 409);
+    assert.ok(!e.assinado);
+  }
+  mode = "ok";
+  const changed = await begin(extra);
+  e.itens[0].quantidade = 2;
+  assert.equal((await post(changed)).status, 409);
+  e.itens[0].quantidade = 1;
+  const valid = await begin(extra);
+  assert.equal((await post({ ...valid, entregaId: "b" })).status, 409);
+  assert.equal((await post(valid)).status, 200);
+  assert.equal((await post(valid)).status, 409);
+  assert.equal(JSON.parse(e.signaturePayload).faceAuth.certified, false);
+  assert.ok(e.assinado && e.signatureSeal);
+});

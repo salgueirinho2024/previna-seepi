@@ -13,3 +13,9 @@ export const diditAcceptance = {
   text:acceptance.text,
   notice:"A Didit processa sua imagem para verificar presença e comparar seu rosto com a referência cadastrada. Cada entrega usa uma nova sessão. A empresa guarda o resultado, a referência da sessão e os horários. Você pode escolher a ficha em papel, contestar o resultado ou solicitar uma cópia."
 } as const;
+
+export const localAcceptance={
+ version:"EPI-LOCAL-07",
+ text:acceptance.text,
+ notice:"Facial opcional. Cinco fotos são enviadas ao servidor do Previna-Se para conferência temporária. O sistema salva uma referência biométrica criptografada no cadastro, o resultado, a tentativa, o operador e os horários. O teste de movimentos é experimental, sem certificação. Você pode escolher papel, solicitar revisão, cópia ou remoção do cadastro ao responsável."
+} as const

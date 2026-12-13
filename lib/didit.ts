@@ -1,8 +1,9 @@
+import {local} from "./local-config";
 import {z} from "zod";
 import type {DiditAttempt} from "@prisma/client";
 
 export function automatic(company:string) {
-  return !!company && company===process.env.DIDIT_EMPRESA_ID;
+  return !local(company) && !!company && company===process.env.DIDIT_EMPRESA_ID;
 }
 export const lifetime=600000;
 export function config() {

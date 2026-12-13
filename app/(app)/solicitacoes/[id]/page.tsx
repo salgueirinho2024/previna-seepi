@@ -1,3 +1,4 @@
+import {local} from "@/lib/local-config";
 import {automatic} from "@/lib/didit";
 import Link from "next/link";
 import { notFound } from "next/navigation";
@@ -51,7 +52,7 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
           <p className="mt-1 text-sm font-medium text-ink-800">{solicitacao.colaborador.nome}</p>
           {solicitacao.colaborador.empresaId === session.user.empresaId && (
             <div className="mt-2">
-              {automatic(session.user.empresaId) ? <span>Verificação pela Didit</span> : <FaceioStatus registered={!!solicitacao.colaborador.faceioFingerprint} deleting={solicitacao.colaborador.faceioDeleting} />}
+              {local(session.user.empresaId) ? <span>Facial local · experimental</span> : automatic(session.user.empresaId) ? <span>Verificação pela Didit</span> : <FaceioStatus registered={!!solicitacao.colaborador.faceioFingerprint} deleting={solicitacao.colaborador.faceioDeleting} />}
               {session.user.role === "admin" && (
                 <a href={`/colaboradores/${solicitacao.colaboradorId}#cadastro-facial`} className="mt-1 block text-xs underline">
                   Abrir credenciais do colaborador

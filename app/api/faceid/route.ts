@@ -1,3 +1,4 @@
+import {local} from "@/lib/local-config";
 import { challenge, issuerReady, required, type Evidence } from "@/lib/individual-proof";
 import { acceptance, hasCA } from "@/lib/acceptance";
 import { automatic } from "@/lib/didit";
@@ -56,6 +57,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return fail("Confira os dados da entrega e a confirmação.");
   const b = parsed.data;
   const { id: operator, empresaId } = session.user;
+  if(local(empresaId))return fail("Use a câmera local.",403);
   if (automatic(empresaId)) return fail("Use o fluxo de prova de vida da empresa.",403);
   const user = await prisma.user.findFirst({ where: { id: operator, empresaId }, select: { role: true } });
   if (!user) return fail("Sessão inválida.", 403);

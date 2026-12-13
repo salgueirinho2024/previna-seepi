@@ -22,6 +22,7 @@ export async function POST(req: Request) {
   }
   // Only acknowledge a live attempt. The webhook never signs a receipt.
   const empresaId = process.env.EPI_FACEIO_EMPRESA_ID;
+  if (empresaId && empresaId === process.env.EPI_LOCAL_EMPRESA_ID) return new Response(null,{status:204});
   if (event.data.eventName === "AUTH" && empresaId && process.env.EPI_FACEIO_ENABLED === "true") {
     const now = Date.now();
     const ids = facialIdCandidates(event.data.facialId, config.appId).map(id => fingerprint(config, id));

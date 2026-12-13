@@ -1,3 +1,4 @@
+import {local} from "./local-config";
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 
@@ -73,6 +74,6 @@ export async function faceioRest(config: Config, endpoint: "checkfacialid" | "de
 }
 
 export function faceioForCompany(empresaId: string) {
-  return process.env.EPI_FACEIO_ENABLED === "true" &&
+  return !local(empresaId) && process.env.EPI_FACEIO_ENABLED === "true" &&
     process.env.EPI_FACEIO_EMPRESA_ID === empresaId ? faceioConfig() : null;
 }
