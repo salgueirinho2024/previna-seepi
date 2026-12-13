@@ -177,7 +177,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
 
   function captureEnrollment(appId: string, resume: boolean) {
     return withWidget(appId, async (capture) => {
-      const { token } = await biometric("begin", { pin, acknowledged, resume });
+      const { token } = await biometric("begin", { acknowledged, resume });
       setPin("");
       const { facialId } = await capture(resume ? "authenticate" : "enroll");
       setCandidate({ facialId, token });
@@ -196,25 +196,27 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
     <section className="card my-4 space-y-3 p-4 print:hidden">
       <h2 className="font-bold">{enrollment ? "Credenciais do colaborador" : "Confirmar recebimento"}</h2>
       <FaceioStatus registered={registered} deleting={deleting} />
-      {enrollment && <p className="text-sm">{hasPin ? "PIN individual cadastrado." : "Peça ao colaborador para definir e digitar seu PIN em particular."}</p>}
+      {enrollment && !faceioPublicId && <p className="text-sm">{hasPin ? "PIN individual cadastrado." : "Peça ao colaborador para definir e digitar seu PIN em particular."}</p>}
       {!enrollment && <p className="text-sm">Confira os itens da ficha. Você também pode imprimir, assinar à mão e entregar a ficha ao responsável.</p>}
-      {(!enrollment || !hasPin || (faceioPublicId && !registered)) && (
+      {!faceioPublicId && (!enrollment || !hasPin) && (
         <label className="block text-sm">
           PIN individual · 8 a 12 dígitos
           <input className="input mt-1 block max-w-xs" type="password" inputMode="numeric"
             autoComplete="off" value={pin} onChange={(event) => setPin(event.target.value)} maxLength={12} disabled={busy} />
         </label>
       )}
-      {!enrollment && <label className="flex gap-2 text-sm">
+      {!enrollment && !faceioPublicId && <label className="flex gap-2 text-sm">
         <input type="checkbox" checked={accept} onChange={(event) => setAccept(event.target.checked)} disabled={busy} />
         {term}
       </label>}
+      {!enrollment && faceioPublicId && (!registered || deleting) && <p>Cadastro facial indisponível. Procure o responsável pelo cadastro ou utilize a ficha impressa.</p>}
       {!enrollment && faceioPublicId && registered && !deleting && (
         <div className="space-y-2">
-          <p className="text-sm">Digite seu PIN, confira a entrega e marque o aceite. O reconhecimento facial concluirá a assinatura desta ficha.</p>
-          <button type="button" className="btn-primary" disabled={busy || cameraNeedsReload || !validPin || !review || !accept}
+          <p className="text-sm">{term}</p>
+          <p className="text-sm">Ao tocar no botão e concluir o reconhecimento facial, você assina esta entrega.</p>
+          <button type="button" className="btn-primary" disabled={busy || cameraNeedsReload || !review}
             onClick={() => run(() => withWidget(faceioPublicId, async capture => {
-              const fields = { colaboradorId, entregaId, review, accept, pin };
+              const fields = { colaboradorId, entregaId, review, accept: true };
               const { token } = await request("/api/faceid", { ...fields, action: "startFace" });
               const { facialId } = await capture("authenticate");
               setMessage("Aguardando confirmação do FACEIO…");
@@ -223,7 +225,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
                 if (result?.ok) {
                   setPin("");
                   setAccept(false);
-                  setMessage("Entrega assinada por reconhecimento facial e PIN.");
+                  setMessage("Entrega assinada por reconhecimento facial.");
                   router.refresh();
                   return;
                 }
@@ -231,10 +233,10 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
                 await new Promise(resolve => setTimeout(resolve, 1500));
               }
               throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
-            }))}>Assinar por facial + PIN</button>
+            }))}>Confirmar recebimento com o rosto</button>
         </div>
       )}
-      {(!enrollment || !hasPin) && <button type="button" className={enrollment ? "btn-primary" : "btn-secondary"}
+      {!faceioPublicId && (!enrollment || !hasPin) && <button type="button" className={enrollment ? "btn-primary" : "btn-secondary"}
         disabled={busy || !validPin || (!enrollment && (!accept || !review))}
         onClick={() => run(async () => {
           await request("/api/faceid", { action: enrollment ? "enroll" : "sign", colaboradorId, entregaId, pin, accept, review });
@@ -242,7 +244,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
           setMessage(enrollment ? "PIN cadastrado." : "Entrega assinada por PIN.");
           router.refresh();
         })}>{enrollment ? "Cadastrar PIN" : "Assinar por PIN"}</button>}
-      {enrollment && faceioPublicId && !registered && hasPin && (
+      {enrollment && faceioPublicId && !registered && (
         <div className="space-y-2 border-t pt-3">
           <p className="text-sm">Cadastro FACEIO supervisionado. O responsável deve conferir presencialmente quem será cadastrado.</p>
           <label className="flex gap-2 text-sm">
@@ -250,11 +252,11 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
             Confirmo a identificação presencial e a apresentação do aviso de privacidade ao colaborador.
           </label>
           <div className="flex flex-wrap gap-2">
-            <button type="button" className="btn-secondary" disabled={busy || !validPin || !acknowledged || cameraNeedsReload || !!candidate}
+            <button type="button" className="btn-secondary" disabled={busy || !acknowledged || cameraNeedsReload || !!candidate}
               onClick={() => run(() => captureEnrollment(faceioPublicId, false))}>Cadastrar pela câmera</button>
             {hasPendingEnrollment && !candidate && (
               <button type="button" className="btn-secondary"
-                disabled={busy || !validPin || !acknowledged || cameraNeedsReload}
+                disabled={busy || !acknowledged || cameraNeedsReload}
                 onClick={() => run(() => captureEnrollment(faceioPublicId, true))}>Retomar vínculo pela câmera</button>
             )}
             {candidate && <button type="button" className="btn-secondary" disabled={busy}

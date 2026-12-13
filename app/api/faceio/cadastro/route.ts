@@ -5,14 +5,12 @@ import { Prisma } from "@prisma/client";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
-import { verifyPin } from "@/lib/pin.cjs";
 import { decryptId, encryptId, equal, facialIdCandidates, facialIdSchema, faceioConfig, faceioRest, fingerprint } from "@/lib/faceio";
 
 export const runtime = "nodejs";
 const base = z.object({ colaboradorId: z.string().min(1).max(128) });
-const pin = z.string().regex(/^\d{8,12}$/);
 const body = z.discriminatedUnion("action", [
-  base.extend({ action: z.literal("begin"), pin, acknowledged: z.literal(true), resume: z.boolean().optional() }),
+  base.extend({ action: z.literal("begin"), acknowledged: z.literal(true), resume: z.boolean().optional() }),
   base.extend({ action: z.literal("finish"), facialId: facialIdSchema, token: z.string().regex(/^[0-9a-f]{64}$/) }),
   base.extend({ action: z.literal("delete") }),
   base.extend({ action: z.literal("deleteLegacy") }),
@@ -51,7 +49,7 @@ export async function POST(req: Request) {
   const config = faceioConfig();
   if (!config || process.env.EPI_FACEIO_EMPRESA_ID !== empresaId ||
       (b.action !== "delete" && process.env.EPI_FACEIO_ENABLED !== "true")) {
-    return fail("FACEIO indisponível. Utilize o PIN ou a ficha impressa.", 503);
+    return fail("FACEIO indisponível. Utilize a ficha impressa.", 503);
   }
   const scope = [empresaId, c.id];
 
@@ -72,11 +70,6 @@ export async function POST(req: Request) {
       await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${c.id} AND "empresaId"=${empresaId} FOR UPDATE`;
       const fresh = await tx.colaborador.findFirst({ where });
       if (!fresh || fresh.faceioFingerprint || fresh.faceioDeleting) return fail("Já existe um cadastro facial ativo ou em exclusão.", 409);
-      if (fresh.signatureLockedUntil && fresh.signatureLockedUntil > new Date()) return fail("Aguarde um minuto para tentar novamente.", 429);
-      if (!verifyPin(b.pin, fresh.signaturePin)) {
-        await tx.colaborador.update({ where: { id: c.id }, data: { signatureLockedUntil: new Date(Date.now() + 60_000) } });
-        return fail("PIN inválido ou ainda não cadastrado.", 403);
-      }
       const previous = enrollmentSchema.safeParse(parseEnrollment(fresh.faceioEnrollment));
       if (b.resume && (!previous.success || previous.data.operator !== operator)) {
         return fail("A retomada exige uma tentativa anterior iniciada por este administrador.", 409);

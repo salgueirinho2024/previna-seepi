@@ -1,9 +1,6 @@
-# Assinatura por entrega • piloto
-Esta atualização substitui as instruções anteriores que limitavam a câmera ao diagnóstico.
-Mantenha as chaves e os dados existentes. Confira EPI_SIGNATURE_SECRET (mínimo 32 caracteres), EPI_FACEIO_ENABLED=true, EPI_FACEIO_EMPRESA_ID, NEXT_PUBLIC_FACEIO_PUBLIC_ID, FACEIO_API_KEY, FACEIO_WEBHOOK_TOKEN e EPI_FACEIO_STORAGE_KEY. A base com prisma/sql/faceio.sql já aplicado dispensa novas colunas para esta atualização. Não substitua chaves existentes.
-Configure https://epi.previna-se.site/api/faceio/webhook para ENROLL e AUTH na aplicação FACEIO. Publique na Vercel. Teste com uma conta de homologação e câmera real.
-1. No colaborador, cadastre PIN e conclua o vínculo FACEIO. Um cadastro só no fornecedor não basta.
-2. Abra a solicitação entregue, clique em Abrir ficha e assinar. Confira itens, digite o PIN do Previna-se, marque o aceite e clique em Assinar por facial + PIN.
-3. Confira o método no PDF e consulte o QR. Abra uma segunda entrega e verifique que continua pendente. Após cancelamento, aguarde até dois minutos.
-4. PIN avulso e papel continuam disponíveis. Apenas a opção facial exige câmera.
-O webhook confirma identidade na janela da tentativa e não contém o número da entrega. O servidor vincula a tentativa à ficha conferida e ao operador. Eventos atrasados ou duplicados de outra sessão do mesmo rosto podem coincidir com a janela. Use aplicação dedicada e valide essa limitação antes de uso operacional. Não há certificação de prova de vida nesta atualização.
+# Atualização incremental • piloto de assinatura facial
+Aplique sobre a versão Facial ou Portal preservando os diretórios. Não apague o projeto. Rode npm ci e npm run build.
+Para a empresa definida em EPI_FACEIO_EMPRESA_ID com EPI_FACEIO_ENABLED=true e chaves válidas, o Previna-se dispensa o PIN próprio no cadastro e na entrega. Mantenha os segredos existentes e o webhook /api/faceio/webhook com ENROLL e AUTH.
+O FACEIO exige PIN próprio na inscrição inicial. Na aplicação dedicada de teste, confira Security > PIN Code Requirements para dispensar o PIN nas autenticações. A opção afeta a aplicação toda.
+Confira a identidade presencialmente no cadastro. Abra uma entrega pendente, confira os itens e toque em Confirmar recebimento com o rosto. A câmera conclui a assinatura após a confirmação do servidor. Cancelamentos podem exigir espera de dois minutos. Papel continua disponível. Não altera estoque ou status de entrega física.
+Antes de uso operacional teste duas fichas seguidas, rosto divergente, cancelamento, indisponibilidade do webhook e PDF histórico. O AUTH não traz o ID da entrega. Eventos atrasados ou paralelos do mesmo rosto podem coincidir com a tentativa aberta. Não use como prova exclusiva sem resolver essa limitação e revisar o fluxo de privacidade e segurança.

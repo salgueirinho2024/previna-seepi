@@ -9,12 +9,12 @@ export default function Privacidade() {
       <p>O Previna-se EPI registra o fornecimento de equipamentos de proteção individual. A empresa responsável pela entrega define a finalidade, as bases legais, os prazos e os canais para exercício dos direitos. Peça ao RH ou ao encarregado de dados da sua empresa a identificação e o contato do controlador.</p>
       <section className="space-y-2">
         <h2 className="font-semibold">Dados do registro de entrega</h2>
-        <p>A ficha pode conter nome, matrícula, empresa, equipamentos, CA, quantidade e data de entrega. Na assinatura por PIN, o sistema registra a declaração de recebimento, o operador e a data e hora. O PIN é armazenado como hash com salt. A opção impressa permite registrar o recebimento sem biometria.</p>
+        <p>A ficha pode conter nome, matrícula, empresa, equipamentos, CA, quantidade e data de entrega. Na assinatura eletrônica, o sistema registra a declaração de recebimento, o operador e a data e hora. O PIN é armazenado como hash com salt. A opção impressa permite registrar o recebimento sem biometria.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Biometria facial</h2>
         <p>Quando a empresa habilita o módulo, a câmera é usada pelo widget FACEIO. O motor configurado para reconhecimento é o PixLab Insight. O Previna-se armazena o identificador facial de forma criptografada e mantém uma referência pseudonimizada para detectar vínculos duplicados. As rotas do Previna-se recebem o identificador e metadados mínimos de cadastro. Imagens e vídeos da câmera são tratados pelo serviço de reconhecimento conforme a configuração e o contrato adotados pela empresa.</p>
-        <p>A assinatura com FACEIO e PIN é opcional. A ficha registra o método, a referência da tentativa e os horários de início e de confirmação pelo servidor. O recebimento pode ser confirmado com PIN individual ou na ficha impressa. A leitura deste aviso e o aceite da entrega têm finalidades distintas. Antes de habilitar o módulo, a empresa deve documentar a hipótese aplicável do art. 11 da LGPD e disponibilizar seu aviso complementar.</p>
+        <p>A assinatura com FACEIO é opcional. A ficha registra o método, a referência da tentativa e os horários de início e de confirmação pelo servidor. O recebimento pode ser confirmado na ficha impressa. A leitura deste aviso e o aceite da entrega têm finalidades distintas. Antes de habilitar o módulo, a empresa deve documentar a hipótese aplicável do art. 11 da LGPD e disponibilizar seu aviso complementar.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Retenção e segurança</h2>

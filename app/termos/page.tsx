@@ -9,11 +9,11 @@ export default function Termos() {
       <p>O Previna-se EPI registra entregas e permite consultar e extrair fichas e relatórios. O responsável pela entrega deve selecionar o colaborador correto, registrar os itens e dar a ele acesso para conferir o registro e obter cópia.</p>
       <section className="space-y-2">
         <h2 className="font-semibold">Confirmação do recebimento</h2>
-        <p>Confira os equipamentos, CAs e quantidades. Se houver divergência, solicite correção antes de confirmar. O aceite com PIN individual registra a manifestação de vontade vinculada à ficha conferida. Use a ficha impressa e a assinatura manuscrita quando preferir. O reconhecimento facial com PIN é opcional e a assinatura exige um procedimento de confirmação pela via selecionada.</p>
+        <p>Confira os equipamentos, CAs e quantidades. Se houver divergência, solicite correção antes de confirmar. O aceite por reconhecimento facial ou, onde disponível, PIN individual registra a manifestação de vontade vinculada à ficha conferida. Use a ficha impressa e a assinatura manuscrita quando preferir. O reconhecimento facial é opcional e a assinatura exige um procedimento de confirmação pela via selecionada.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Credenciais e integridade</h2>
-        <p>Digite o PIN pessoalmente, em particular, e comunique a suspeita de uso indevido ao responsável designado pela empresa. O QR permite consultar a integridade do registro eletrônico armazenado. A força probatória depende das evidências e das circunstâncias da entrega, incluindo a admissão ou aceitação do meio pelas partes nos termos do art. 10, § 2º da MP nº 2.200-2/2001.</p>
+        <p>Confira pessoalmente a ficha antes de abrir a câmera e comunique a suspeita de uso indevido ao responsável designado pela empresa. O QR permite consultar a integridade do registro eletrônico armazenado. A força probatória depende das evidências e das circunstâncias da entrega, incluindo a admissão ou aceitação do meio pelas partes nos termos do art. 10, § 2º da MP nº 2.200-2/2001.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Responsabilidades</h2>

@@ -65,11 +65,11 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
     const deliveryB = await delivery(b);
 
     await t.test("PIN e cadastro respeitam o escopo da empresa", async () => {
-      assert.equal((await credential(a, "enroll")).status, 200);
+      assert.equal((await credential(a, "enroll")).status, 403);
       assert.equal((await credential(b, "enroll")).status, 200);
       assert.equal((await credential(b, "enroll", {}, a.employee)).status, 404);
-      assert.equal((await biometrics(b, "begin", { pin, acknowledged: true }, a.employee)).status, 404);
-      assert.equal((await biometrics(b, "begin", { pin, acknowledged: true })).status, 503);
+      assert.equal((await biometrics(b, "begin", { acknowledged: true }, a.employee)).status, 404);
+      assert.equal((await biometrics(b, "begin", { acknowledged: true })).status, 503);
     });
 
     await t.test("webhook rejeita token ou aplicação divergente; AUTH e rota antiga não assinam", async () => {
@@ -85,7 +85,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
     await t.test("cadastro supervisionado, repetição, exclusão e recadastro", async () => {
       assert.equal((await webhook("ENROLL", "demo-old-receipt")).status, 200);
       await new Promise((resolve) => setTimeout(resolve, 30));
-      const begin = await biometrics(a, "begin", { pin, acknowledged: true });
+      const begin = await biometrics(a, "begin", { acknowledged: true });
       assert.equal(begin.status, 200);
       const { token } = await begin.json();
       assert.equal((await webhook("ENROLL", "demo-old-receipt")).status, 200);
@@ -105,7 +105,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       assert.deepEqual(await diagnosis.json(), { ok: true, signed: false });
       assert.equal((await db.entrega.findUniqueOrThrow({ where: { id: deliveryA.id } })).assinado, false);
       assert.equal((await biometrics(a, "delete")).status, 200);
-      const next = await biometrics(a, "begin", { pin, acknowledged: true });
+      const next = await biometrics(a, "begin", { acknowledged: true });
       assert.equal(next.status, 200);
       const renew = await next.json();
       assert.equal((await webhook("ENROLL", "demo-enroll-1")).status, 200);
@@ -121,7 +121,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
         data: { receivedAt: new Date(started + 30_000) },
       });
       assert.equal((await biometrics(a, "finish", { ...renew, facialId: "a0123456789bcdefa0123456789bcdef" })).status, 409);
-      const recovery = await biometrics(a, "begin", { pin, acknowledged: true, resume: true });
+      const recovery = await biometrics(a, "begin", { acknowledged: true, resume: true });
       assert.equal(recovery.status, 200);
       const recovered = await recovery.json();
       assert.equal((await biometrics(a, "finish", { ...recovered, facialId: "demo-enroll-1" })).status, 425);
@@ -134,20 +134,25 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       const ficha = await fetch(base + "/ficha-epi/" + a.employee.id + "/" + deliveryA.id, { headers: { cookie: a.cookie } });
       assert.equal(ficha.status, 200);
       const fichaHtml = await ficha.text();
-      assert.match(fichaHtml, /Assinar por PIN/);
+      assert.doesNotMatch(fichaHtml, /Assinar por PIN/);
+      assert.match(fichaHtml, /Confirmar recebimento com o rosto/);
       assert(fichaHtml.includes(review));
-      const sign = (actor, extra = {}) => credential(actor, "sign", { entregaId: deliveryA.id, accept: true, review, ...extra });
-      assert.equal((await credential(a, "sign", { entregaId: deliveryB.id, accept: true, review })).status, 409);
+      const sign = (actor, extra = {}) => credential(actor, "startFace", { entregaId: deliveryA.id, accept: true, review, ...extra });
+      assert.equal((await credential(a, "startFace", { entregaId: deliveryB.id, accept: true, review })).status, 409);
       assert.equal((await sign(a, { accept: false })).status, 400);
       const line = deliveryA.itens[0];
       await db.entregaItem.update({ where: { id: line.id }, data: { quantidade: 3 } });
       assert.equal((await sign(a)).status, 409);
       line.quantidade = 3;
       review = reviewSeal(receipt(deliveryA, a.employee), a.user.id, key);
-      const results = await Promise.all([sign(a), sign(a)]);
+      const {token}=await (await sign(a)).json();
+      const facialId="a0123456789bcdefa0123456789bcdef";
+      assert.equal((await webhook("AUTH",facialId)).status,200);
+      const finish=()=>credential(a,"finishFace",{entregaId:deliveryA.id,accept:true,review,token,facialId});
+      const results = await Promise.all([finish(), finish()]);
       assert.deepEqual(results.map((r) => r.status).sort(), [200, 409]);
       const saved = await db.entrega.findUniqueOrThrow({ where: { id: deliveryA.id } });
-      assert.equal(saved.assinaturaTipo, "eletronica_pin");
+      assert.equal(saved.assinaturaTipo, "eletronica_facial");
       const payload = JSON.parse(saved.signaturePayload);
       assert.equal(payload.itens[0].quantidade, 3);
       assert.equal(payload.itens[0].ca, "12345");

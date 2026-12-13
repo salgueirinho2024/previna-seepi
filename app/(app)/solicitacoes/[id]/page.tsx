@@ -121,7 +121,7 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
               <p className="text-3xl">✅</p>
               <p className="mt-2 text-sm font-medium text-ink-800">Entrega assinada</p>
               <p className="text-xs text-ink-300">
-                {solicitacao.entrega.assinaturaTipo === "eletronica_faceio" ? "Facial + PIN" : solicitacao.entrega.assinaturaTipo === "eletronica_pin" ? "PIN" : solicitacao.entrega.assinaturaTipo === "manual" ? "Manual" : "Confirmada"} em {formatDateTime(solicitacao.entrega.assinadoEm)}
+                {solicitacao.entrega.assinaturaTipo === "eletronica_facial" ? "Reconhecimento facial" : solicitacao.entrega.assinaturaTipo === "eletronica_faceio" ? "Facial + PIN" : solicitacao.entrega.assinaturaTipo === "eletronica_pin" ? "PIN" : solicitacao.entrega.assinaturaTipo === "manual" ? "Manual" : "Confirmada"} em {formatDateTime(solicitacao.entrega.assinadoEm)}
               </p>
             </div>
           )}
