@@ -53,6 +53,8 @@ model Unidade {
 }
 
 model Colaborador {
+  localFailures Int @default(0)
+  localLockedUntil DateTime?
   faceTemplate String?
   faceioFingerprint String? @unique
   faceioEncryptedId String?
@@ -325,6 +327,7 @@ model EpiAudit {
   entregaId String?
   operador String?
   evento String
+  motivo String?
   tentativa String?
   criadoEm DateTime @default(now()) @db.Timestamptz(3)
   @@index([empresaId, entregaId, id])

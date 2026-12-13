@@ -83,7 +83,9 @@ export function LocalFace({
     try {
       if (remove) {
         setSending(true);
-        await post({ action: "revoke" });
+        const reason = prompt("Motivo da remoção (mínimo de 10 caracteres):");
+        if (!reason || reason.trim().length < 10) throw Error("Informe uma justificativa válida.");
+        await post({ action: "revoke", reason });
         location.reload();
         return;
       }
@@ -233,6 +235,11 @@ export function LocalFace({
               ? terms.text
               : "Escolho cadastrar meu rosto para futuras entregas. O administrador conferiu minha identidade presencialmente."}
           </label>
+          <div className={busy ? "fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4" : "hidden"}>
+          <div className="w-full max-w-md rounded-3xl border border-emerald-400/30 bg-slate-900 p-6 text-white shadow-2xl space-y-4 text-center">
+          <img src="/logo.png" alt="Previna-Se" className="mx-auto h-14 w-14 object-contain" />
+          <h2 className="text-xl font-bold">Previna-Se · Identidade digital</h2>
+          <div className="relative overflow-hidden rounded-3xl ring-2 ring-emerald-400/60">
           <video
             muted
             playsInline
@@ -240,6 +247,12 @@ export function LocalFace({
             hidden={!busy || sending}
             className="mx-auto w-full max-w-xs aspect-square object-cover rounded-xl -scale-x-100"
           />
+          {busy && !sending && <div aria-hidden="true" className="pointer-events-none absolute inset-0 border-4 border-emerald-400/30 rounded-3xl animate-pulse" />}
+          </div>
+          <p role="status" className="text-emerald-300">{msg}</p>
+          {!sending && <button type="button" className="rounded-full border border-slate-500 px-5 py-2" onClick={()=>{run.current++;stop();setBusy(false);setAccepted(false);setMsg("Captura cancelada.");}}>Cancelar</button>}
+          <p className="text-xs text-slate-300">Verificação experimental · alternativa em papel disponível</p>
+          </div></div>
           {!busy ? (
             <button
               type="button"

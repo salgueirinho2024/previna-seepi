@@ -7,6 +7,7 @@ import { local } from "@/lib/local-config";
 import { matches, similar, Pose } from "@/lib/local-motion";
 import { encrypt, decrypt } from "@/lib/local-template";
 import { receipt, reviewSeal, sealSignature } from "@/lib/receipt";
+import { validCnpj } from "@/lib/cnpj";
 import { localAcceptance, hasCA } from "@/lib/acceptance";
 
 export const runtime = "nodejs";
@@ -20,6 +21,7 @@ const input = z
     review: z.string().length(64).optional(),
     accept: z.literal(true).optional(),
     version: z.literal(localAcceptance.version).optional(),
+    reason: z.string().trim().min(10).max(500).optional(),
     nonce: z.string().length(64).optional(),
     frames: z
       .array(
@@ -74,6 +76,7 @@ export async function POST(req: Request) {
       version,
       nonce,
       frames,
+      reason,
     } = parsed.data;
     const where = { id: colaboradorId, empresaId },
       scope = { empresaId, colaboradorId },
@@ -94,6 +97,8 @@ export async function POST(req: Request) {
         matricula: true,
         faceTemplate: true,
         faceChallenge: true,
+        localLockedUntil: true,
+        localFailures: true,
       },
     });
     if (!c) return deny();
@@ -101,7 +106,7 @@ export async function POST(req: Request) {
     if (template && !template.startsWith("local7:"))
       return deny("Há um cadastro antigo. Solicite revisão ao administrador.");
     if (action === "revoke") {
-      if (!template || entregaId) return deny();
+      if (!template || entregaId || !reason) return deny("Informe o motivo da remoção.");
       return await prisma.$transaction(async (tx) => {
         const changed = await tx.colaborador.updateMany({
           where: { ...where, faceTemplate: template },
@@ -109,11 +114,12 @@ export async function POST(req: Request) {
         });
         if (!changed.count) return deny();
         await tx.epiAudit.create({
-          data: { ...log, evento: "LOCAL_REMOVIDA" },
+          data: { ...log, evento: "LOCAL_REMOVIDA", motivo: reason },
         });
         return reply({ ok: true });
       });
     }
+    if (c.localLockedUntil && c.localLockedUntil > new Date()) return deny("Bloqueado temporariamente. Aguarde 15 minutos ou use papel.", 429);
     if (!!template !== !!entregaId || !accept || !version) return deny();
     const binding = hash(
       JSON.stringify([log, version, review, c.nome, c.matricula, template]),
@@ -131,6 +137,7 @@ export async function POST(req: Request) {
         });
         if (
           !e ||
+          !validCnpj(e.empresa.cnpj) ||
           !e.itens.length ||
           e.itens.some(
             (i) =>
@@ -202,8 +209,12 @@ export async function POST(req: Request) {
     });
     if (!claimed.count) return deny();
     const refuse = async (reason: string) => {
-      await prisma.epiAudit.create({
-        data: { ...log, evento: "LOCAL_RECUSADA", tentativa },
+      await prisma.$transaction(async tx => {
+        await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
+        const current = await tx.colaborador.findFirstOrThrow({where});
+        const failures = current.localLockedUntil && current.localLockedUntil <= new Date() ? 1 : current.localFailures + 1;
+        await tx.colaborador.updateMany({where, data:{localFailures:failures, localLockedUntil: failures >= 5 ? new Date(Date.now()+900000) : null}});
+        await tx.epiAudit.create({data:{...log, evento: failures >= 5 ? "LOCAL_BLOQUEADA" : "LOCAL_RECUSADA", tentativa}});
       });
       return deny(reason + " Reinicie a tentativa ou use papel.");
     };
@@ -237,6 +248,7 @@ export async function POST(req: Request) {
       vectors.push(face.vector);
     }
     return await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM "Empresa" WHERE id=${empresaId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
       const active = await tx.user.findFirst({
         where: { id: operador, empresaId },
@@ -255,6 +267,7 @@ export async function POST(req: Request) {
         !active ||
         (!entregaId && active.role !== "admin") ||
         !person ||
+        (person.localLockedUntil && person.localLockedUntil > new Date()) ||
         Date.now() - a.start > 120000
       )
         return deny();
@@ -271,6 +284,7 @@ export async function POST(req: Request) {
         });
         if (
           !e ||
+          !validCnpj(e.empresa.cnpj) ||
           !e.itens.length ||
           e.itens.some(
             (i) =>
@@ -318,11 +332,20 @@ export async function POST(req: Request) {
         const avg = vectors[0].map(
           (x, i) => (x + vectors[2][i] + vectors[4][i]) / 3,
         );
+        const others = await tx.colaborador.findMany({where:{empresaId,id:{not:colaboradorId},faceTemplate:{startsWith:"local7:"}},select:{id:true,faceTemplate:true}});
+        for (const other of others) {
+          const existing = decrypt(other.faceTemplate!, key, JSON.stringify({empresaId,colaboradorId:other.id}));
+          if ([avg,...vectors].some(v => similar(v,existing))) {
+            await tx.epiAudit.create({data:{...log,evento:"LOCAL_DUPLICIDADE",tentativa}});
+            return deny("Este rosto possivelmente já está vinculado a outro colaborador. Solicite revisão administrativa.");
+          }
+        }
         await tx.colaborador.update({
           where: { id: colaboradorId },
           data: { faceTemplate: encrypt(avg, key, aad), faceChallenge: null },
         });
       }
+      await tx.colaborador.updateMany({where,data:{localFailures:0,localLockedUntil:null}});
       await tx.epiAudit.create({
         data: {
           ...log,
