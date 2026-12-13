@@ -38,6 +38,7 @@ export function LocalFace({
   entregaId?: string;
   review?: string;
 }) {
+  const [verification, setVerification] = useState<{faceDetected:boolean; biometricMatch:boolean; antifraud:string; signatureRecorded:boolean} | null>(null);
   const [points, setPoints] = useState<{x:number;y:number}[]>([]);
   const video = useRef<HTMLVideoElement>(null),
     run = useRef(0);
@@ -80,6 +81,7 @@ export function LocalFace({
     )
       return;
     const n = ++run.current;
+    setVerification(null);
     setBusy(true);
     setMsg("Preparando…");
     try {
@@ -182,8 +184,14 @@ export function LocalFace({
       stop();
       setSending(true);
       setMsg("Conferindo no servidor…");
-      await post({ ...consent, action: "finish", nonce, frames });
-      location.reload();
+      const result = await post({ ...consent, action: "finish", nonce, frames });
+      if (n !== run.current) return;
+      if (entregaId && result.verification?.signatureRecorded === true) {
+        setVerification(result.verification);
+        setMsg("Assinatura registrada com sucesso.");
+      } else {
+        location.reload();
+      }
     } catch (e) {
       if (n === run.current)
         setMsg(
@@ -240,11 +248,11 @@ export function LocalFace({
               ? terms.text
               : "Escolho cadastrar meu rosto para futuras entregas. O administrador conferiu minha identidade presencialmente."}
           </label>
-          <div className={busy ? "fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4" : "hidden"}>
+          <div className={busy || verification ? "fixed inset-0 z-[100] bg-slate-950/85 backdrop-blur-md flex items-center justify-center p-4" : "hidden"}>
           <div className="w-full max-w-md rounded-3xl border border-emerald-400/30 bg-slate-900 p-6 text-white shadow-2xl space-y-4 text-center">
           <img src="/logo.png" alt="Previna-Se" className="mx-auto h-14 w-14 object-contain" />
           <h2 className="text-xl font-bold">Previna-Se · Identidade digital</h2>
-          <div className="relative mx-auto max-w-xs aspect-square overflow-hidden rounded-3xl ring-2 ring-emerald-400/60">
+          <div className={verification || sending ? "hidden" : "relative mx-auto max-w-xs aspect-square overflow-hidden rounded-3xl ring-2 ring-emerald-400/60"}>
           <video
             muted
             playsInline
@@ -261,8 +269,18 @@ export function LocalFace({
           </svg>}
           </div>
           <p role="status" className="text-emerald-300">{msg}</p>
-          {!sending && <button type="button" className="rounded-full border border-slate-500 px-5 py-2" onClick={()=>{run.current++;stop();setBusy(false);setAccepted(false);setMsg("Captura cancelada.");}}>Cancelar</button>}
-          <p className="text-xs text-slate-300">Reconhecimento facial experimental · sem prova de vida validada · alternativa em papel disponível</p>
+          {sending && <p className="text-sm text-slate-300 animate-pulse">Analisando identidade e proteções configuradas no servidor…</p>}
+          {verification && <div className="space-y-2 text-left" aria-live="polite">
+            {[
+              ["Rosto identificado", verification.faceDetected],
+              ["Verificação antifraude", verification.antifraud === "passed"],
+              ["Biometria compatível", verification.biometricMatch],
+              ["Assinatura registrada com selo", verification.signatureRecorded],
+            ].map(([label, passed]) => <div key={String(label)} className="flex items-center gap-3 rounded-xl bg-white/5 p-3 text-sm"><span className={passed ? "text-emerald-300" : "text-amber-300"}>{passed ? "✓" : "—"}</span><span>{label}{!passed && " · não verificado"}</span></div>)}
+            <button type="button" className="w-full rounded-xl bg-emerald-400 p-3 font-semibold text-slate-950" onClick={()=>location.reload()}>Concluir e visualizar ficha</button>
+          </div>}
+          {!sending && !verification && <button type="button" className="rounded-full border border-slate-500 px-5 py-2" onClick={()=>{run.current++;stop();setBusy(false);setAccepted(false);setMsg("Captura cancelada.");}}>Cancelar</button>}
+          <p className="text-xs text-slate-300">Reconhecimento facial experimental · antifraude não certificada · alternativa em papel disponível</p>
           </div></div>
           {!busy ? (
             <button

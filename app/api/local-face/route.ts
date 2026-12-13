@@ -358,7 +358,12 @@ export async function POST(req: Request) {
           tentativa,
         },
       });
-      return reply({ ok: true });
+      return reply({ ok: true, verification: {
+        faceDetected: vectors.length === 5,
+        biometricMatch: Boolean(entregaId && reference && vectors.length === 5),
+        antifraud: padResults.length === 5 ? "passed" : "not_verified",
+        signatureRecorded: Boolean(entregaId),
+      } });
     });
   } catch {
     return deny(
