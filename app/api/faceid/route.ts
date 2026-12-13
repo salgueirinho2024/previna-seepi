@@ -12,6 +12,9 @@ import { equal, faceioForCompany, facialIdSchema, facialIdCandidates, fingerprin
 
 export const runtime = "nodejs";
 const body = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("cancelFace"), colaboradorId: z.string().min(1).max(128),
+    entregaId: z.string().min(1).max(128), token: z.string().regex(/^[a-f0-9]{64}$/),
+    reason: z.enum(["camera", "timeout", "network"]) }),
   z.object({ action: z.literal("enroll"), colaboradorId: z.string().min(1).max(128), pin: z.string().regex(/^\d{8,12}$/) }),
   z.object({
     action: z.literal("sign"),
@@ -58,6 +61,16 @@ export async function POST(req: Request) {
     await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${b.colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
     const c = await tx.colaborador.findFirst({ where: { id: b.colaboradorId, empresaId } });
     if (!c) return fail("Colaborador não encontrado.", 404);
+    const log = (evento: string, entregaId: string, tentativa?: string) =>
+      tx.epiAudit.create({ data: { empresaId, colaboradorId: c.id, operador: operator, evento, entregaId, tentativa } });
+    if (b.action === "cancelFace") {
+      const a = currentAttempt(c.faceChallenge, c.faceioFingerprint ?? "");
+      if (!a || a.closed || a.entregaId !== b.entregaId || a.operator !== operator || !equal(a.nonceHash, hashNonce(b.token)))
+        return fail("Tentativa encerrada ou inválida.", 409);
+      await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: JSON.stringify({ ...a, closed: true }) } });
+      await log(({camera:"CAMERA_INTERROMPIDA",timeout:"TEMPO_ESGOTADO",network:"FALHA_DE_COMUNICACAO"})[b.reason], a.entregaId, a.nonceHash);
+      return NextResponse.json({ ok: true });
+    }
     if (b.action === "enroll" || b.action === "sign") {
       if (faceioForCompany(empresaId)) return fail("Use o reconhecimento facial ou a ficha impressa.", 403);
       if (b.action === "enroll") {
@@ -89,6 +102,7 @@ export async function POST(req: Request) {
       return fail("A ficha foi alterada. Recarregue e confira os itens antes de assinar.", 409);
     }
     if (snapshot.itens.some(item => !hasCA(item.ca))) {
+      await log("CA_INVALIDO", e.id);
       return fail("Confira o número do CA de cada EPI antes de assinar.", 422);
     }
     let faceAuth: { startedAt: string; receivedAt: string; attempt: string } | undefined;
@@ -100,15 +114,19 @@ export async function POST(req: Request) {
       if (b.action === "startFace") {
         if (active) return fail("Há uma tentativa em andamento. Aguarde até dois minutos.", 409);
         const token = randomBytes(32).toString("hex");
-        const faceChallenge = JSON.stringify({ version: "delivery-v1", review: b.review, fingerprint: fp,
+        const faceChallenge = JSON.stringify({ version: "delivery-v2", entregaId: e.id, operator, review: b.review, fingerprint: fp,
           nonceHash: hashNonce(token), start: Date.now() });
         await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge } });
+        await log("TENTATIVA_INICIADA", e.id, hashNonce(token));
         return NextResponse.json({ token });
       }
-      if (!active || !equal(active.review, b.review) || !equal(active.nonceHash, hashNonce(b.token)))
+      if (!active || active.closed || active.entregaId !== e.id || active.operator !== operator || !equal(active.review, b.review) || !equal(active.nonceHash, hashNonce(b.token)))
         return fail("Tentativa inválida ou expirada. Reabra a ficha.", 409);
-      if (!facialIdCandidates(b.facialId, config.appId).some(id => equal(fingerprint(config, id), fp)))
+      if (!facialIdCandidates(b.facialId, config.appId).some(id => equal(fingerprint(config, id), fp))) {
+        await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: JSON.stringify({ ...active, closed: true }) } });
+        await log("ROSTO_DIVERGENTE", e.id, active.nonceHash);
         return fail("O rosto reconhecido não corresponde ao colaborador desta entrega.", 403);
+      }
       if (!active.authenticated) return NextResponse.json({ pending: true }, { status: 202 });
       faceAuth = { startedAt: new Date(active.start).toISOString(),
         receivedAt: new Date(active.authenticated).toISOString(), attempt: active.nonceHash };
@@ -119,7 +137,7 @@ export async function POST(req: Request) {
       ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), audit: {
         accepted: true, termVersion: b.termVersion, reviewedDigest: b.review,
         channel: faceAuth ? "FACEIO_AUTH_WEBHOOK" : "PIN",
-        ...(faceAuth ? { correlation: "matching_face_and_active_time_window" } : {}),
+        ...(faceAuth ? { correlation: "matching_face_and_active_time_window", liveness: "not_verified_by_server" } : {}),
       },
       method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth,
     });
@@ -130,6 +148,7 @@ export async function POST(req: Request) {
         ...sealSignature(signaturePayload, key),
       },
     });
+    await log(faceAuth ? "ASSINATURA_FACIAL" : "ASSINATURA_PIN", e.id, faceAuth?.attempt);
     return NextResponse.json({ ok: true });
   });
 }

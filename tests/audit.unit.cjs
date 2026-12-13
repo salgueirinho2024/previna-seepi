@@ -12,7 +12,7 @@ test("Exportação exige administrador da empresa e registro íntegro",async()=>
  const signaturePayload=JSON.stringify({empresaId:"e",entregaId:"d",colaboradorId:"c"});
  const record={signaturePayload,...sealSignature(signaturePayload,key),colaboradorId:"c"};
  let admin=false;
- const db={user:{findFirst:({where})=>admin&&where.empresaId==="e"&&where.role==="admin"?{id:"u"}:null},
+ const db={epiAudit:{create:()=>({}),findMany:()=>[]},user:{findFirst:({where})=>admin&&where.empresaId==="e"&&where.role==="admin"?{id:"u"}:null},
  entrega:{findFirst:({where})=>where.empresaId==="e"&&where.assinado?record:null}};
  for(const [path,exports] of [["next-auth",{getServerSession:()=>({user:{id:"u",empresaId:"e"}})}],
  ["../lib/auth.ts",{}],["../lib/prisma.ts",{prisma:db}]])require.cache[require.resolve(path)]={loaded:true,exports};

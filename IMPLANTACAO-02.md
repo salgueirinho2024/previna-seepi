@@ -1,0 +1,12 @@
+# Auditoria 02 • piloto
+Atualização incremental sobre EPI-Evidencias-01. Preserve os demais arquivos e as chaves. Faça a implantação em uma branch de homologação do Neon e um ambiente de teste da Vercel primeiro.
+
+1. No SQL Editor do Neon, na mesma base e esquema usados pelo aplicativo, execute prisma/sql/auditoria-02.sql antes de publicar o código. O resultado esperado é epi_audit_guard com tgenabled O. A tabela nova é obrigatória. Verifique se a credencial de execução pode inserir e consultar linhas e usar a sequência. Restrinja privilégios de alteração de esquema. Não utilize reset nem força de perda de dados.
+2. Copie os arquivos na raiz do repositório. Execute npm ci, npx prisma generate, npm test e npm run build. Ao publicar, confirme que a Vercel regenerou o Prisma Client. Em caso de falha, volte à implantação anterior e mantenha a tabela.
+3. Aguarde o fim das tentativas abertas antes da troca. Reabra a ficha. Teste uma entrega pendente, cancelamento, rosto divergente, duas entregas consecutivas e a ficha impressa. Compare o PDF e o JSON. O cancelamento e a divergência encerram a tentativa e mantêm a espera até dois minutos contados do início.
+4. Entre como administrador em Colaboradores, abra um cadastro e selecione Ver histórico de assinaturas. Verifique a restrição com um perfil sem privilégios. O operador de um evento é a conta do portal, não o colaborador. AUTH é um evento do sistema. O JSON exportado inclui os eventos daquela entrega fora do hash original.
+5. Defina retenção e descarte controlado com o encarregado de dados. Inclua a tabela nos backups e teste recuperação. As proteções de escrita não impedem alterações por quem controla o esquema. Evite acesso de proprietário na aplicação.
+
+## Limites
+Não há reconstrução retroativa. O histórico inclui vínculos criados e removidos, tentativas, bloqueios de CA recebidos pelo servidor, divergências, interrupções comunicadas, AUTH correlacionado, confirmação em papel, assinaturas e solicitações de exportação. Fechar a aba ou ficar sem rede pode deixar apenas o evento inicial. Não registra todas as leituras nem auditoria de alterações externas. Não coleta IP, imagem, PIN ou identificador FACEIO nessa tabela.
+O provedor não informa o número da entrega no AUTH. Uma autenticação atrasada de outra sessão da mesma pessoa pode coincidir com uma tentativa nova. O vínculo local não substitui um desafio assinado pelo fornecedor. Não há comprovação por evento da prova de vida, nem assinatura ICP-Brasil. Não use como prova exclusiva antes da revisão técnica e jurídica.

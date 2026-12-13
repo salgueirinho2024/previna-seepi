@@ -30,9 +30,13 @@ export async function POST(req: Request) {
     const c = matches.length === 1 ? matches[0] : undefined;
     if (c?.faceioFingerprint) {
       const a = currentAttempt(c.faceChallenge, c.faceioFingerprint, now);
-      if (a && !a.authenticated) await prisma.colaborador.updateMany({
+      if (a && !a.closed && !a.authenticated) await prisma.$transaction(async tx => {
+        const changed = await tx.colaborador.updateMany({
         where: { id: c.id, empresaId, faceioFingerprint: c.faceioFingerprint, faceChallenge: c.faceChallenge, faceioDeleting: false },
         data: { faceChallenge: JSON.stringify({ ...a, authenticated: now }) }
+        });
+        if (changed.count) await tx.epiAudit.create({ data: { empresaId, colaboradorId: c.id,
+          entregaId: a.entregaId, tentativa: a.nonceHash, evento: "AUTH_RECEBIDO" } });
       });
     }
   }

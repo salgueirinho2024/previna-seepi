@@ -91,6 +91,7 @@ export default async function ColaboradorDetalhePage({
           <h2 className="mb-3 text-lg font-semibold">
             Cadastro facial e assinatura eletrônica
           </h2>
+          <a className="btn-secondary" href={`/colaboradores/${colaborador.id}/auditoria`}>Ver histórico de assinaturas</a>
           <FaceId colaboradorId={colaborador.id} enrollment
             faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
             hasPin={!!colaborador.signaturePin} registered={!!colaborador.faceioFingerprint}

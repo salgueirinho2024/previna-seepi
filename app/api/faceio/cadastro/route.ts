@@ -92,7 +92,7 @@ export async function POST(req: Request) {
     // A marcação permanece após falha remota. A mesma exclusão pode ser retomada.
     const marked = await prisma.colaborador.updateMany({
       where: { ...where, faceioFingerprint: c.faceioFingerprint },
-      data: { faceioDeleting: true },
+      data: { faceioDeleting: true, faceChallenge: null },
     });
     if (!marked.count) return fail("O cadastro mudou. Atualize a página.", 409);
     try {
@@ -101,9 +101,12 @@ export async function POST(req: Request) {
       if ((await faceioRest(config, "checkfacialid", id)) && !(await faceioRest(config, "deletefacialid", id))) {
         return fail("O FACEIO não confirmou a exclusão. Tente novamente.", 502);
       }
-      await prisma.colaborador.updateMany({
+      await prisma.$transaction(async tx => {
+        const removed = await tx.colaborador.updateMany({
         where: { ...where, faceioFingerprint: c.faceioFingerprint, faceioDeleting: true },
         data: { faceioFingerprint: null, faceioEncryptedId: null, faceioEnrollment: null, faceioDeleting: false },
+        });
+        if (removed.count) await tx.epiAudit.create({data:{empresaId, colaboradorId:c.id, operador:operator, evento:"VINCULO_REMOVIDO"}});
       });
       return ok();
     } catch {
@@ -161,6 +164,7 @@ export async function POST(req: Request) {
       if (!updated.count || Date.now() >= pending.data.started + windowMs) throw new EnrollmentConflict();
       const event = await tx.faceioEnrollmentReceipt.updateMany({ where: eventWindow, data: { consumedAt: new Date() } });
       if (!event.count) throw new EnrollmentConflict();
+      await tx.epiAudit.create({data:{empresaId, colaboradorId:c.id, operador:operator, evento:"VINCULO_CRIADO"}});
       return ok();
     });
   } catch (error) {

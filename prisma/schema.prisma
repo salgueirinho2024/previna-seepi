@@ -316,3 +316,16 @@ model FaceioEnrollmentReceipt {
   receivedAt DateTime @default(now())
   consumedAt DateTime?
 }
+
+model EpiAudit {
+  id BigInt @id @default(autoincrement())
+  empresaId String
+  colaboradorId String
+  entregaId String?
+  operador String?
+  evento String
+  tentativa String?
+  criadoEm DateTime @default(now()) @db.Timestamptz(3)
+  @@index([empresaId, entregaId, id])
+  @@index([empresaId, colaboradorId, id])
+}

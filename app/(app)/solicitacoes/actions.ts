@@ -208,9 +208,15 @@ export async function assinarEntrega(entregaId: string) {
   });
   if (!entrega || entrega.signaturePayload) return;
 
-  await prisma.entrega.updateMany({
+  await prisma.$transaction(async tx => {
+    const changed = await tx.entrega.updateMany({
     where: { id: entregaId, empresaId: session.user.empresaId, assinado: false, signaturePayload: null },
     data: { assinado: true, assinaturaTipo: "manual", assinadoEm: new Date() },
+    });
+    if (changed.count) await tx.epiAudit.create({data:{
+      empresaId: session.user.empresaId, colaboradorId: entrega.colaboradorId,
+      entregaId, operador: session.user.id, evento: "MANUAL_CONFIRMADA",
+    }});
   });
 
   revalidatePath(`/solicitacoes/${entrega.solicitacaoId}`);

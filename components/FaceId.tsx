@@ -224,7 +224,10 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
             onClick={() => run(() => withWidget(faceioPublicId, async capture => {
               const fields = { colaboradorId, entregaId, review, termVersion: acceptance.version, accept: true };
               const { token } = await request("/api/faceid", { ...fields, action: "startFace" });
+              let reason = "camera";
+              try {
               const { facialId } = await capture("authenticate");
+              reason = "network";
               setMessage("Aguardando confirmação do FACEIO…");
               for (let i = 0; i < 12; i++) {
                 const result = await request("/api/faceid", { ...fields, token, facialId, action: "finishFace" });
@@ -238,7 +241,12 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
                 if (!result?.pending) break;
                 await new Promise(resolve => setTimeout(resolve, 1500));
               }
+              reason = "timeout";
               throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
+              } catch (error) {
+                await request("/api/faceid", { action: "cancelFace", colaboradorId, entregaId, token, reason }).catch(() => null);
+                throw error;
+              }
             }))}>Aceitar e assinar com o rosto</button>
         </div>
       )}

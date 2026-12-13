@@ -34,7 +34,14 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
     });
     if (!admin || original.colaboradorId !== record.colaboradorId)
       return new Response("Acesso restrito", { status: 403 });
+    await prisma.epiAudit.create({ data: { empresaId, entregaId, colaboradorId: record.colaboradorId,
+      operador: admin.id, evento: "EXPORTACAO_SOLICITADA" } });
+    const eventos = await prisma.epiAudit.findMany({
+      where: { empresaId, entregaId, colaboradorId: record.colaboradorId },
+      orderBy: { id: "asc" }, select: { criadoEm: true, evento: true, operador: true, tentativa: true },
+    });
     return Response.json({
+      eventos, escopo: "Eventos registrados desde a implantação da auditoria. A lista não integra o hash da ficha.",
       formato: "previna-epi-evidencia-v1", exportadoEm: new Date().toISOString(),
       sha256: record.signatureDigest, payloadOriginalUTF8: record.signaturePayload,
       verificacao: "SHA-256 do texto UTF-8 de payloadOriginalUTF8. Selo HMAC verificado pelo servidor na exportação.",

@@ -11,9 +11,10 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  const c={id:"c",nome:"Teste",faceioFingerprint:fingerprint(faceioConfig(),"person"),faceioEncryptedId:"mock",
  signaturePin:null};
  const deliveries=["a","b"].map(id=>({id,empresaId,empresa:{nome:"Test"},itens:[{id:"1",item:{empresaId,nome:"EPI",ca:"12345"},quantidade:1}]}));
- const db={user:{findFirst:()=>({})},$transaction:fn=>fn(db),$queryRaw:()=>[],
+ const events=[];
+ const db={epiAudit:{create:({data})=>events.push(data.evento)},user:{findFirst:()=>({})},$transaction:fn=>fn(db),$queryRaw:()=>[],
  colaborador:{findFirst:()=>c,findMany:({where})=>where.faceioFingerprint.in.includes(c.faceioFingerprint)?[c]:[],
- update:({data})=>Object.assign(c,data),updateMany:({data})=>Object.assign(c,data)},
+ update:({data})=>Object.assign(c,data),updateMany:({data})=>{Object.assign(c,data);return {count:1}}},
  entrega:{findFirst:({where})=>deliveries.find(e=>e.id===where.id&&!e.assinado),
  update:({where,data})=>Object.assign(deliveries.find(e=>e.id===where.id),data)}};
  for(const [path,exports] of [["next-auth",{getServerSession:()=>({user:{id:"u",empresaId}})}],
@@ -27,6 +28,15 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  deliveries[0].itens[0].item.ca=null;
  assert.equal((await post(sign,{...args[0],review:reviewSeal(receipt(deliveries[0],c),"u",key),action:"startFace"})).status,422);
  deliveries[0].itens[0].item.ca="12345";
+ for(const reason of ["camera","mismatch"]){
+   const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
+   const op=reason==="camera"?{action:"cancelFace",reason}:{action:"finishFace",facialId:"other"};
+   assert.equal((await post(sign,{...args[0],...op,token})).status,reason==="camera"?200:403);
+   await post(hook,{eventName:"AUTH",appId:"fio-test",facialId:"person"});
+   assert.equal((await post(sign,{...args[0],action:"finishFace",facialId:"person",token})).status,409);
+   assert.ok(!deliveries[0].assinado);
+   c.faceChallenge=null; // simulate expiry of cooldown
+ }
  const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
  assert.ok(token);
  assert.equal(currentAttempt(c.faceChallenge,c.faceioFingerprint,Date.now()+121000),undefined);
@@ -34,7 +44,7 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  assert.equal((await post(sign,{...args[0],...finish})).status,202);
  assert.equal((await post(hook,{eventName:"AUTH",appId:"fio-test",facialId:"person"})).status,200);
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
- assert.equal((await post(sign,{...args[0],...finish,facialId:"other"})).status,403);
+ await post(hook,{eventName:"AUTH",appId:"fio-test",facialId:"person"});
  assert.equal((await post(sign,{...args[0],...finish})).status,200);
  const saved=JSON.parse(deliveries[0].signaturePayload);
  assert.equal(saved.audit.termVersion,args[0].termVersion);
@@ -43,4 +53,5 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  assert.equal(deliveries[0].assinaturaTipo,"eletronica_facial");
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
  assert.ok(!deliveries[1].assinado);
+ assert.deepEqual(events,["CA_INVALIDO","TENTATIVA_INICIADA","CAMERA_INTERROMPIDA","TENTATIVA_INICIADA","ROSTO_DIVERGENTE","TENTATIVA_INICIADA","AUTH_RECEBIDO","ASSINATURA_FACIAL"]);
 });
