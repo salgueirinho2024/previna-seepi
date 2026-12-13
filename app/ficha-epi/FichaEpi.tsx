@@ -136,7 +136,7 @@ export default async function FichaEpi({
                   <td className="py-2 pr-2 align-top">
                     {linha.entrega.assinado ? (
                       <span className="text-brand-700">
-                        ✓ assinado ({linha.entrega.assinaturaTipo === "eletronica_pin" ? "eletrônica por PIN" : linha.entrega.assinaturaTipo === "eletronica_face_piloto" ? "facial + PIN (piloto)" : "manual"}) em {formatDate(linha.entrega.assinadoEm)}
+                        ✓ assinado ({linha.entrega.assinaturaTipo === "eletronica_faceio" ? "facial + PIN" : linha.entrega.assinaturaTipo === "eletronica_pin" ? "eletrônica por PIN" : linha.entrega.assinaturaTipo === "eletronica_face_piloto" ? "facial + PIN (piloto)" : "manual"}) em {formatDate(linha.entrega.assinadoEm)}
                       </span>
                     ) : (
                       <span className="text-ink-300">pendente</span>

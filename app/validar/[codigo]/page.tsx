@@ -18,6 +18,7 @@ export default async function Validar({ params: paramsPromise }: { params: Promi
     <main className="card mx-auto my-12 max-w-xl space-y-4 p-8">
       <h1 className="text-2xl font-bold">Validação da ficha de EPI</h1>
       <p>{valid ? "Registro eletrônico localizado com selo íntegro." : "Registro indisponível ou inválido."}</p>
+      {valid && record?.assinaturaTipo === "eletronica_faceio" && <p>Assinatura por reconhecimento facial e PIN.</p>}
       {valid && record?.assinaturaTipo === "eletronica_face_piloto" &&
         <p>Registro histórico do piloto. A comparação facial foi experimental.</p>}
       {valid && <p className="break-all text-xs">SHA-256 {code}</p>}

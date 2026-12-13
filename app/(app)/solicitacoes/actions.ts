@@ -200,7 +200,7 @@ export async function efetuarEntrega(id: string) {
   revalidatePath("/dashboard");
 }
 
-/** A assinatura agora é sempre manual/escrita — coletada no papel e apenas confirmada aqui. */
+/** Confirmação manual — coletada no papel e apenas confirmada aqui. */
 export async function assinarEntrega(entregaId: string) {
   const session = await requireSession();
   const entrega = await prisma.entrega.findFirst({
@@ -208,8 +208,8 @@ export async function assinarEntrega(entregaId: string) {
   });
   if (!entrega || entrega.signaturePayload) return;
 
-  await prisma.entrega.update({
-    where: { id: entregaId },
+  await prisma.entrega.updateMany({
+    where: { id: entregaId, empresaId: session.user.empresaId, assinado: false, signaturePayload: null },
     data: { assinado: true, assinaturaTipo: "manual", assinadoEm: new Date() },
   });
 

@@ -109,7 +109,8 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
             <div className="card p-5">
               <h2 className="mb-1 text-base font-semibold text-ink-900">Assinatura</h2>
               <p className="mb-4 text-sm text-ink-500">
-                A assinatura é manual e escrita (papel/Ficha de EPI impressa). Confirme aqui após o colaborador assinar.
+                <Link className="btn-primary mb-3" href={`/ficha-epi/${solicitacao.colaborador.id}/${solicitacao.entrega.id}`}>Abrir ficha e assinar</Link>
+                <span className="block">Para assinatura manual, confirme abaixo somente após a assinatura no papel.</span>
               </p>
               <SignButtons entregaId={solicitacao.entrega.id} />
             </div>
@@ -120,7 +121,7 @@ export default async function SolicitacaoDetalhePage({ params: paramsPromise }: 
               <p className="text-3xl">✅</p>
               <p className="mt-2 text-sm font-medium text-ink-800">Entrega assinada</p>
               <p className="text-xs text-ink-300">
-                assinatura manual confirmada em {formatDateTime(solicitacao.entrega.assinadoEm)}
+                {solicitacao.entrega.assinaturaTipo === "eletronica_faceio" ? "Facial + PIN" : solicitacao.entrega.assinaturaTipo === "eletronica_pin" ? "PIN" : solicitacao.entrega.assinaturaTipo === "manual" ? "Manual" : "Confirmada"} em {formatDateTime(solicitacao.entrega.assinadoEm)}
               </p>
             </div>
           )}

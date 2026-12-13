@@ -209,7 +209,32 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
         <input type="checkbox" checked={accept} onChange={(event) => setAccept(event.target.checked)} disabled={busy} />
         {term}
       </label>}
-      {(!enrollment || !hasPin) && <button type="button" className="btn-primary"
+      {!enrollment && faceioPublicId && registered && !deleting && (
+        <div className="space-y-2">
+          <p className="text-sm">Digite seu PIN, confira a entrega e marque o aceite. O reconhecimento facial concluirá a assinatura desta ficha.</p>
+          <button type="button" className="btn-primary" disabled={busy || cameraNeedsReload || !validPin || !review || !accept}
+            onClick={() => run(() => withWidget(faceioPublicId, async capture => {
+              const fields = { colaboradorId, entregaId, review, accept, pin };
+              const { token } = await request("/api/faceid", { ...fields, action: "startFace" });
+              const { facialId } = await capture("authenticate");
+              setMessage("Aguardando confirmação do FACEIO…");
+              for (let i = 0; i < 12; i++) {
+                const result = await request("/api/faceid", { ...fields, token, facialId, action: "finishFace" });
+                if (result?.ok) {
+                  setPin("");
+                  setAccept(false);
+                  setMessage("Entrega assinada por reconhecimento facial e PIN.");
+                  router.refresh();
+                  return;
+                }
+                if (!result?.pending) break;
+                await new Promise(resolve => setTimeout(resolve, 1500));
+              }
+              throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
+            }))}>Assinar por facial + PIN</button>
+        </div>
+      )}
+      {(!enrollment || !hasPin) && <button type="button" className={enrollment ? "btn-primary" : "btn-secondary"}
         disabled={busy || !validPin || (!enrollment && (!accept || !review))}
         onClick={() => run(async () => {
           await request("/api/faceid", { action: enrollment ? "enroll" : "sign", colaboradorId, entregaId, pin, accept, review });
@@ -251,14 +276,6 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
           setMessage("Cadastro experimental removido.");
           router.refresh();
         })}>Excluir cadastro facial antigo</button>}
-      {!enrollment && faceioPublicId && registered && !deleting && <div className="space-y-2 border-t pt-3">
-        <p className="text-sm">A câmera pode testar o cadastro FACEIO. Para confirmar a entrega, assine por PIN.</p>
-        <button type="button" className="btn-secondary" disabled={busy || cameraNeedsReload} onClick={() => run(() => withWidget(faceioPublicId, async (capture) => {
-          const { facialId } = await capture("authenticate");
-          await biometric("diagnose", { facialId, entregaId });
-          setMessage("O identificador do widget corresponde ao cadastro. A entrega aguarda a assinatura por PIN.");
-        }))}>Testar câmera FACEIO</button>
-      </div>}
       <p className="text-xs"><a className="underline" href="/privacidade">Política de Privacidade</a>{" · "}
         <a className="underline" href="/termos">Termos de Uso</a></p>
       {busy && <p role="status" className="text-sm">Aguarde…</p>}

@@ -1,0 +1,36 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const {scryptSync} = require("node:crypto");
+const {receipt, reviewSeal} = require("../lib/receipt.ts");
+const {faceioConfig,fingerprint} = require("../lib/faceio.ts");
+const {currentAttempt} = require("../lib/delivery-auth.ts");
+test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
+ const empresaId="test", key="k".repeat(40), pin="12345678", salt="a".repeat(32);
+ Object.assign(process.env,{EPI_SIGNATURE_SECRET:key,EPI_FACEIO_ENABLED:"true",EPI_FACEIO_EMPRESA_ID:empresaId,
+ NEXT_PUBLIC_FACEIO_PUBLIC_ID:"fio-test", EPI_FACEIO_STORAGE_KEY:"a".repeat(64), FACEIO_WEBHOOK_TOKEN:"test",FACEIO_API_KEY:"test"});
+ const c={id:"c",nome:"Teste",faceioFingerprint:fingerprint(faceioConfig(),"person"),faceioEncryptedId:"mock",
+ signaturePin:salt+":"+scryptSync(pin,salt,64).toString("hex")};
+ const deliveries=["a","b"].map(id=>({id,empresaId,empresa:{nome:"Test"},itens:[{id:"1",item:{empresaId,nome:"EPI"},quantidade:1}]}));
+ const db={user:{findFirst:()=>({})},$transaction:fn=>fn(db),$queryRaw:()=>[],
+ colaborador:{findFirst:()=>c,findMany:({where})=>where.faceioFingerprint.in.includes(c.faceioFingerprint)?[c]:[],
+ update:({data})=>Object.assign(c,data),updateMany:({data})=>Object.assign(c,data)},
+ entrega:{findFirst:({where})=>deliveries.find(e=>e.id===where.id&&!e.assinado),
+ update:({where,data})=>Object.assign(deliveries.find(e=>e.id===where.id),data)}};
+ for(const [path,exports] of [["next-auth",{getServerSession:()=>({user:{id:"u",empresaId}})}],
+ ["../lib/auth.ts",{}],["../lib/prisma.ts",{prisma:db}]]) require.cache[require.resolve(path)]={loaded:true,exports};
+ const sign=require("../app/api/faceid/route.ts").POST, hook=require("../app/api/faceio/webhook/route.ts").POST;
+ const post=(fn,body)=>fn(new Request("https://example.org/api",{method:"POST",headers:{origin:"https://example.org","content-type":"application/json","www-authenticate":"Bearer test"},body:JSON.stringify(body)}));
+ const args=deliveries.map(e=>({entregaId:e.id,colaboradorId:c.id,pin,accept:true,review:reviewSeal(receipt(e,c),"u",key)}));
+ const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
+ assert.ok(token);
+ assert.equal(currentAttempt(c.faceChallenge,c.faceioFingerprint,Date.now()+121000),undefined);
+ const finish={action:"finishFace",facialId:"person",token};
+ assert.equal((await post(sign,{...args[0],...finish})).status,202);
+ assert.equal((await post(hook,{eventName:"AUTH",appId:"fio-test",facialId:"person"})).status,200);
+ assert.equal((await post(sign,{...args[1],...finish})).status,409);
+ assert.equal((await post(sign,{...args[0],...finish,facialId:"other"})).status,403);
+ assert.equal((await post(sign,{...args[0],...finish})).status,200);
+ assert.equal(deliveries[0].assinaturaTipo,"eletronica_faceio");
+ assert.equal((await post(sign,{...args[1],...finish})).status,409);
+ assert.ok(!deliveries[1].assinado);
+});

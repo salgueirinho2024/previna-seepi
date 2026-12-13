@@ -9,7 +9,7 @@ export default function Termos() {
       <p>O Previna-se EPI registra entregas e permite consultar e extrair fichas e relatórios. O responsável pela entrega deve selecionar o colaborador correto, registrar os itens e dar a ele acesso para conferir o registro e obter cópia.</p>
       <section className="space-y-2">
         <h2 className="font-semibold">Confirmação do recebimento</h2>
-        <p>Confira os equipamentos, CAs e quantidades. Se houver divergência, solicite correção antes de confirmar. O aceite com PIN individual registra a manifestação de vontade vinculada à ficha conferida. Use a ficha impressa e a assinatura manuscrita quando preferir. O teste de câmera é opcional e a assinatura exige um procedimento de confirmação pela via selecionada.</p>
+        <p>Confira os equipamentos, CAs e quantidades. Se houver divergência, solicite correção antes de confirmar. O aceite com PIN individual registra a manifestação de vontade vinculada à ficha conferida. Use a ficha impressa e a assinatura manuscrita quando preferir. O reconhecimento facial com PIN é opcional e a assinatura exige um procedimento de confirmação pela via selecionada.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Credenciais e integridade</h2>

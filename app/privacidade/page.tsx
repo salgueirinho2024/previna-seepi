@@ -14,7 +14,7 @@ export default function Privacidade() {
       <section className="space-y-2">
         <h2 className="font-semibold">Biometria facial</h2>
         <p>Quando a empresa habilita o módulo, a câmera é usada pelo widget FACEIO. O motor configurado para reconhecimento é o PixLab Insight. O Previna-se armazena o identificador facial de forma criptografada e mantém uma referência pseudonimizada para detectar vínculos duplicados. As rotas do Previna-se recebem o identificador e metadados mínimos de cadastro. Imagens e vídeos da câmera são tratados pelo serviço de reconhecimento conforme a configuração e o contrato adotados pela empresa.</p>
-        <p>O teste facial do FACEIO é opcional. O recebimento pode ser confirmado com PIN individual ou na ficha impressa. A leitura deste aviso e o aceite da entrega têm finalidades distintas. Antes de habilitar o módulo, a empresa deve documentar a hipótese aplicável do art. 11 da LGPD e disponibilizar seu aviso complementar.</p>
+        <p>A assinatura com FACEIO e PIN é opcional. A ficha registra o método, a referência da tentativa e os horários de início e de confirmação pelo servidor. O recebimento pode ser confirmado com PIN individual ou na ficha impressa. A leitura deste aviso e o aceite da entrega têm finalidades distintas. Antes de habilitar o módulo, a empresa deve documentar a hipótese aplicável do art. 11 da LGPD e disponibilizar seu aviso complementar.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Retenção e segurança</h2>

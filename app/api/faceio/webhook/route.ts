@@ -1,4 +1,5 @@
-import { eventSchema, faceioConfig, fingerprint, webhookAuthorized } from "@/lib/faceio";
+import { currentAttempt } from "@/lib/delivery-auth";
+import { facialIdCandidates, eventSchema, faceioConfig, fingerprint, webhookAuthorized } from "@/lib/faceio";
 import { prisma } from "@/lib/prisma";
 
 export const runtime = "nodejs";
@@ -17,7 +18,24 @@ export async function POST(req: Request) {
   if (!event.success || event.data.appId !== config.appId) {
     return new Response(null, { status: 400 });
   }
-  // AUTH não contém prova de vínculo com uma entrega. Nenhum evento assina fichas.
+  // Only acknowledge a live attempt. The webhook never signs a receipt.
+  const empresaId = process.env.EPI_FACEIO_EMPRESA_ID;
+  if (event.data.eventName === "AUTH" && empresaId && process.env.EPI_FACEIO_ENABLED === "true") {
+    const now = Date.now();
+    const ids = facialIdCandidates(event.data.facialId, config.appId).map(id => fingerprint(config, id));
+    const matches = await prisma.colaborador.findMany({
+      where: { empresaId, faceioFingerprint: { in: ids }, faceioDeleting: false },
+      select: { id: true, faceChallenge: true, faceioFingerprint: true }, take: 2
+    });
+    const c = matches.length === 1 ? matches[0] : undefined;
+    if (c?.faceioFingerprint) {
+      const a = currentAttempt(c.faceChallenge, c.faceioFingerprint, now);
+      if (a && !a.authenticated) await prisma.colaborador.updateMany({
+        where: { id: c.id, empresaId, faceioFingerprint: c.faceioFingerprint, faceChallenge: c.faceChallenge, faceioDeleting: false },
+        data: { faceChallenge: JSON.stringify({ ...a, authenticated: now }) }
+      });
+    }
+  }
   if (event.data.eventName === "ENROLL" && process.env.EPI_FACEIO_ENABLED === "true" && process.env.EPI_FACEIO_EMPRESA_ID) {
     const id = fingerprint(config, event.data.facialId);
     await prisma.faceioEnrollmentReceipt.createMany({ data: [{ fingerprint: id }], skipDuplicates: true });

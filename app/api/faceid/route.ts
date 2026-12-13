@@ -6,13 +6,30 @@ import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
 import { verifyPin } from "@/lib/pin.cjs";
 import { receipt, reviewSeal, sealSignature } from "@/lib/receipt";
-import { equal } from "@/lib/faceio";
+import { currentAttempt, hashNonce } from "@/lib/delivery-auth";
+import { equal, faceioForCompany, facialIdSchema, facialIdCandidates, fingerprint } from "@/lib/faceio";
 
 export const runtime = "nodejs";
 const body = z.discriminatedUnion("action", [
   z.object({ action: z.literal("enroll"), colaboradorId: z.string().min(1).max(128), pin: z.string().regex(/^\d{8,12}$/) }),
   z.object({
     action: z.literal("sign"),
+    colaboradorId: z.string().min(1).max(128),
+    pin: z.string().regex(/^\d{8,12}$/),
+    entregaId: z.string().min(1).max(128),
+    accept: z.literal(true),
+    review: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  z.object({
+    action: z.literal("startFace"),
+    colaboradorId: z.string().min(1).max(128),
+    pin: z.string().regex(/^\d{8,12}$/),
+    entregaId: z.string().min(1).max(128),
+    accept: z.literal(true),
+    review: z.string().regex(/^[0-9a-f]{64}$/),
+  }),
+  z.object({
+    action: z.literal("finishFace"), token: z.string().regex(/^[a-f0-9]{64}$/), facialId: facialIdSchema,
     colaboradorId: z.string().min(1).max(128),
     pin: z.string().regex(/^\d{8,12}$/),
     entregaId: z.string().min(1).max(128),
@@ -70,14 +87,37 @@ export async function POST(req: Request) {
     if (!equal(b.review, reviewSeal(snapshot, operator, key))) {
       return fail("A ficha foi alterada. Recarregue e confira os itens antes de assinar.", 409);
     }
+    let faceAuth: { startedAt: string; receivedAt: string; attempt: string } | undefined;
+    if (b.action !== "sign") {
+      const config = faceioForCompany(empresaId);
+      const fp = c.faceioFingerprint;
+      if (!config || !fp || c.faceioDeleting || !c.faceioEncryptedId) return fail("Cadastro facial indisponível.", 409);
+      const active = currentAttempt(c.faceChallenge, fp);
+      if (b.action === "startFace") {
+        if (active) return fail("Há uma tentativa em andamento. Aguarde até dois minutos.", 409);
+        const token = randomBytes(32).toString("hex");
+        const faceChallenge = JSON.stringify({ version: "delivery-v1", review: b.review, fingerprint: fp,
+          nonceHash: hashNonce(token), start: Date.now() });
+        await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge } });
+        return NextResponse.json({ token });
+      }
+      if (!active || !equal(active.review, b.review) || !equal(active.nonceHash, hashNonce(b.token)))
+        return fail("Tentativa inválida ou expirada. Reabra a ficha.", 409);
+      if (!facialIdCandidates(b.facialId, config.appId).some(id => equal(fingerprint(config, id), fp)))
+        return fail("O rosto reconhecido não corresponde ao colaborador desta entrega.", 403);
+      if (!active.authenticated) return NextResponse.json({ pending: true }, { status: 202 });
+      faceAuth = { startedAt: new Date(active.start).toISOString(),
+        receivedAt: new Date(active.authenticated).toISOString(), attempt: active.nonceHash };
+      await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: null } });
+    }
     const assinadoEm = new Date();
     const signaturePayload = JSON.stringify({
-      ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), method: "PIN_INDIVIDUAL",
+      ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), method: faceAuth ? "FACEIO_PIN" : "PIN_INDIVIDUAL", faceAuth,
     });
     await tx.entrega.update({
       where: { id: e.id },
       data: {
-        assinado: true, assinaturaTipo: "eletronica_pin", assinadoEm, signaturePayload,
+        assinado: true, assinaturaTipo: faceAuth ? "eletronica_faceio" : "eletronica_pin", assinadoEm, signaturePayload,
         ...sealSignature(signaturePayload, key),
       },
     });
