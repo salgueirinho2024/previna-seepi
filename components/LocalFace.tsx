@@ -116,6 +116,7 @@ export function LocalFace({
       const deadline = Date.now() + 105000;
       for (const pose of steps) {
         let hits = 0;
+        let jpeg = "";
         const instruction = frames.length + 1 + "/5 · " + poses[pose];
         while (hits < 2) {
           if (n !== run.current) return;
@@ -130,6 +131,13 @@ export function LocalFace({
             h = v.videoHeight,
             s = Math.min(w, h);
           ctx.drawImage(v, (w - s) / 2, (h - s) / 2, s, s, 0, 0, 320, 320);
+          // Confira a imagem já comprimida e envie os mesmos bytes ao servidor.
+          jpeg = canvas.toDataURL("image/jpeg", 0.9);
+          const decoded = new Image();
+          decoded.src = jpeg;
+          await decoded.decode();
+          if (n !== run.current) return;
+          ctx.drawImage(decoded, 0, 0);
           const faces = await api
             .detectAllFaces(
               canvas,
@@ -141,15 +149,27 @@ export function LocalFace({
             .withFaceLandmarks();
           if (n !== run.current) return;
           hits =
-            faces.length === 1 && matches(faces[0].landmarks.positions, pose)
+            faces.length === 1 &&
+            matches(faces[0].landmarks.positions, pose, true)
               ? hits + 1
               : 0;
-          if (faces.length !== 1) {
+          if (
+            faces.length === 1 &&
+            !hits &&
+            faces[0].landmarks.positions[45].x -
+              faces[0].landmarks.positions[36].x <
+              66
+          ) {
+            setMsg(
+              "Aproxime o rosto da câmera e mantenha os olhos na horizontal.",
+            );
+            await new Promise((r) => setTimeout(r, 500));
+          } else if (faces.length !== 1) {
             setMsg("Aproxime-se e mantenha apenas um rosto no quadro.");
             await new Promise((r) => setTimeout(r, 450));
           }
         }
-        frames.push(canvas.toDataURL("image/jpeg", 0.87).split(",")[1]);
+        frames.push(jpeg.split(",")[1]);
       }
       if (n !== run.current) return;
       stop();

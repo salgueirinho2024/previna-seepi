@@ -201,26 +201,39 @@ export async function POST(req: Request) {
       data: { faceChallenge: used },
     });
     if (!claimed.count) return deny();
-    const refuse = async () => {
+    const refuse = async (reason: string) => {
       await prisma.epiAudit.create({
         data: { ...log, evento: "LOCAL_RECUSADA", tentativa },
       });
-      return deny(
-        "Rosto ou movimento não confirmado. Tente com boa iluminação ou use papel.",
-      );
+      return deny(reason + " Reinicie a tentativa ou use papel.");
     };
-    if (new Set(frames).size !== 5) return await refuse();
+    if (new Set(frames).size !== 5)
+      return await refuse(
+        "A câmera repetiu uma imagem. Verifique se o vídeo travou.",
+      );
     const { analyze } = await import("@/lib/local-inference.cjs");
     const reference = template ? decrypt(template, key, aad) : null;
     const vectors: number[][] = [];
     for (let i = 0; i < 5; i++) {
       const face = await analyze(frames[i]);
-      if (
-        !face ||
-        !matches(face.points, a.steps[i]) ||
-        !similar(face.vector, reference ?? vectors[0] ?? face.vector)
-      )
-        return await refuse();
+      const step = "Etapa " + (i + 1) + "/5. ";
+      if (!face)
+        return await refuse(
+          step +
+            "Não foi possível detectar um único rosto. Centralize o rosto e evite luz atrás de você.",
+        );
+      if (!matches(face.points, a.steps[i]))
+        return await refuse(
+          step +
+            "Movimento não confirmado. Mantenha a posição até a instrução mudar.",
+        );
+      if (!similar(face.vector, reference ?? vectors[0] ?? face.vector))
+        return await refuse(
+          step +
+            (reference
+              ? "A comparação com o cadastro não foi confirmada. Confira o colaborador selecionado."
+              : "A comparação com a primeira imagem falhou. Mantenha a mesma distância da câmera."),
+        );
       vectors.push(face.vector);
     }
     return await prisma.$transaction(async (tx) => {

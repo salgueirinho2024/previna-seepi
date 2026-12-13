@@ -119,9 +119,19 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     review: reviewSeal(receipt(e, c, localAcceptance), "u", key),
   };
   for (mode of ["empty", "still", "other"]) {
-    assert.equal((await post(await begin(extra))).status, 409);
+    const refusal = await post(await begin(extra));
+    assert.equal(refusal.status, 409);
+    assert.match(
+      (await refusal.json()).error,
+      { empty: /único rosto/, still: /Movimento/, other: /com o cadastro/ }[
+        mode
+      ],
+    );
     assert.ok(!e.assinado);
   }
+  const repeated = await begin(extra);
+  repeated.frames.fill("0");
+  assert.match((await (await post(repeated)).json()).error, /repetiu/);
   mode = "ok";
   const changed = await begin(extra);
   e.itens[0].quantidade = 2;
