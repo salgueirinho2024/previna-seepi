@@ -262,7 +262,7 @@ export function LocalFace({
           </div>
           <p role="status" className="text-emerald-300">{msg}</p>
           {!sending && <button type="button" className="rounded-full border border-slate-500 px-5 py-2" onClick={()=>{run.current++;stop();setBusy(false);setAccepted(false);setMsg("Captura cancelada.");}}>Cancelar</button>}
-          <p className="text-xs text-slate-300">Verificação experimental · alternativa em papel disponível</p>
+          <p className="text-xs text-slate-300">Reconhecimento facial experimental · sem prova de vida validada · alternativa em papel disponível</p>
           </div></div>
           {!busy ? (
             <button

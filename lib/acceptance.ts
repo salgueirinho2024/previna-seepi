@@ -15,7 +15,7 @@ export const diditAcceptance = {
 } as const;
 
 export const localAcceptance={
- version:"EPI-LOCAL-07",
+ version:"EPI-LOCAL-08",
  text:acceptance.text,
- notice:"Facial opcional. Cinco fotos são enviadas ao servidor do Previna-Se para conferência temporária. O sistema salva uma referência biométrica criptografada no cadastro, o resultado, a tentativa, o operador e os horários. O teste de movimentos é experimental, sem certificação. Você pode escolher papel, solicitar revisão, cópia ou remoção do cadastro ao responsável."
+ notice:"Facial opcional. Cinco fotos são enviadas ao servidor do Previna-Se para conferência temporária. O sistema salva uma referência biométrica criptografada no cadastro, o resultado, a tentativa, o operador e os horários. A captura frontal compara a identidade, mas não comprova presença real nem possui prova de vida certificada. Você pode escolher papel, solicitar revisão, cópia ou remoção do cadastro ao responsável."
 } as const

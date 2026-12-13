@@ -1,5 +1,5 @@
 import { getServerSession } from "next-auth";
-import { randomBytes, randomInt, createHash } from "node:crypto";
+import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
 import { authOptions } from "@/lib/auth";
 import { prisma } from "@/lib/prisma";
@@ -149,14 +149,7 @@ export async function POST(req: Request) {
         return deny("Aguarde oito segundos para tentar novamente.");
       const token = randomBytes(32).toString("hex"),
         tentativa = hash(token);
-      const options: Pose[] = ["left", "right", "open"];
-      const steps: Pose[] = [
-        "center",
-        options.splice(randomInt(3), 1)[0],
-        "center",
-        options[randomInt(2)],
-        "center",
-      ];
+      const steps: Pose[] = ["center", "center", "center", "center", "center"];
       const faceChallenge = JSON.stringify({
         local: 7,
         binding,
@@ -185,6 +178,7 @@ export async function POST(req: Request) {
       tentativa = hash(nonce);
     if (
       a?.local !== 7 ||
+      !Array.isArray(a.steps) || a.steps.length !== 5 || a.steps.some((step: unknown) => step !== "center") ||
       a.used ||
       a.binding !== binding ||
       a.tentativa !== tentativa ||
@@ -230,7 +224,7 @@ export async function POST(req: Request) {
       if (!matches(face.points, a.steps[i]))
         return await refuse(
           step +
-            "Movimento não confirmado. Mantenha a posição até a instrução mudar.",
+            "Rosto fora da posição frontal. Olhe naturalmente para a câmera.",
         );
       if (!similar(face.vector, reference ?? vectors[0] ?? face.vector))
         return await refuse(
@@ -302,12 +296,13 @@ export async function POST(req: Request) {
             termVersion: version,
             reviewedDigest: review,
             channel: "LOCAL_SERVER_07",
-            liveness: "experimental_motion",
+            liveness: "not_verified",
           },
           faceAuth: {
             attempt: tentativa,
             startedAt: new Date(a.start).toISOString(),
-            movements: a.steps,
+            movements: [],
+            captureMode: "frontal_multiframe",
             match: true,
             certified: false,
           },

@@ -1,5 +1,5 @@
 export const poses = {
-  center: "Olhe de frente com a boca fechada",
+  center: "Olhe naturalmente para a câmera",
   left: "← Vire um pouco para a sua esquerda",
   right: "Vire um pouco para a sua direita →",
   open: "De frente, abra bem a boca",
@@ -22,6 +22,7 @@ export function matches(
   )
     return false;
   const turn = (p[30].x - (a.x + b.x) / 2) / w;
+  if (pose === "center") return Math.abs(turn) < 0.105 - margin;
   const gap = (p[66].y - p[62].y) / w;
   if (pose === "left") return turn > 0.16 + margin;
   if (pose === "right") return turn < -0.16 - margin;
