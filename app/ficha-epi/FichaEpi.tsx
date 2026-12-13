@@ -5,7 +5,7 @@ import { FaceId } from "@/components/FaceId";
 import { notFound } from "next/navigation";
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatEventDate } from "@/lib/utils";
 import { PrintButton } from "@/components/PrintButton";
 import { receipt, receiptTerm, reviewSeal } from "@/lib/receipt";
 import { Logo } from "@/components/Logo";
@@ -135,7 +135,7 @@ export default async function FichaEpi({
             ) : (
               linhas.map((linha) => (
                 <tr key={linha.id} className="border-b border-ink-100">
-                  <td className="py-2 pr-2 align-top">{formatDate(linha.entrega.entregueEm)}</td>
+                  <td className="py-2 pr-2 align-top">{formatEventDate(linha.entrega.entregueEm)}</td>
                   <td className="py-2 pr-2 align-top font-medium text-ink-800">{linha.item.nome}</td>
                   <td className="py-2 pr-2 align-top">{linha.item.ca ?? "—"}</td>
                   <td className="py-2 pr-2 text-center align-top">{linha.quantidade}</td>
@@ -144,7 +144,7 @@ export default async function FichaEpi({
                   <td className="py-2 pr-2 align-top">
                     {linha.entrega.assinado ? (
                       <span className="text-brand-700">
-                        ✓ assinado ({linha.entrega.assinaturaTipo === "eletronica_facial" ? "Reconhecimento facial" : linha.entrega.assinaturaTipo === "eletronica_faceio" ? "facial + PIN" : linha.entrega.assinaturaTipo === "eletronica_pin" ? "eletrônica por PIN" : linha.entrega.assinaturaTipo === "eletronica_face_piloto" ? "facial + PIN (piloto)" : "manual"}) em {formatDate(linha.entrega.assinadoEm)}
+                        ✓ assinado ({linha.entrega.assinaturaTipo === "eletronica_facial" ? "Reconhecimento facial" : linha.entrega.assinaturaTipo === "eletronica_faceio" ? "facial + PIN" : linha.entrega.assinaturaTipo === "eletronica_pin" ? "eletrônica por PIN" : linha.entrega.assinaturaTipo === "eletronica_face_piloto" ? "facial + PIN (piloto)" : "manual"}) em {formatEventDate(linha.entrega.assinadoEm)}
                       </span>
                     ) : (
                       <span className="text-ink-300">pendente</span>

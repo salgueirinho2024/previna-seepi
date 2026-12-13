@@ -26,10 +26,20 @@ export function formatDate(date: Date | string | null | undefined) {
   return d.toLocaleDateString("pt-BR");
 }
 
+const brasilia = "America/Sao_Paulo";
+
+export function formatEventDate(date: Date | string | null | undefined) {
+  if (!date) return "—";
+  const d = typeof date === "string" ? new Date(date) : date;
+  return d.toLocaleDateString("pt-BR", { timeZone: brasilia });
+}
+
 export function formatDateTime(date: Date | string | null | undefined) {
   if (!date) return "—";
   const d = typeof date === "string" ? new Date(date) : date;
-  return `${d.toLocaleDateString("pt-BR")} ${d.toLocaleTimeString("pt-BR", {
+  return `${formatEventDate(d)} ${d.toLocaleTimeString("pt-BR", {
+    timeZone: brasilia,
+    hourCycle: "h23",
     hour: "2-digit",
     minute: "2-digit",
   })}`;
