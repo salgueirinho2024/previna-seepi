@@ -28,6 +28,22 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
   if (original.empresaId !== empresaId || original.entregaId !== entregaId) {
     return new Response("Registro não validado", { status: 404 });
   }
+  if (new URL(req.url).searchParams.get("view") === "audit") {
+    const admin = await prisma.user.findFirst({
+      where: { id: session.user.id, empresaId, role: "admin" }, select: { id: true },
+    });
+    if (!admin || original.colaboradorId !== record.colaboradorId)
+      return new Response("Acesso restrito", { status: 403 });
+    return Response.json({
+      formato: "previna-epi-evidencia-v1", exportadoEm: new Date().toISOString(),
+      sha256: record.signatureDigest, payloadOriginalUTF8: record.signaturePayload,
+      verificacao: "SHA-256 do texto UTF-8 de payloadOriginalUTF8. Selo HMAC verificado pelo servidor na exportação.",
+      limite: "O hash corresponde ao registro armazenado. Não autentica isoladamente uma cópia do PDF nem comprova presença física.",
+    }, { headers: {
+      "Content-Disposition": 'attachment; filename="evidencias-epi.json"',
+      "Cache-Control": "private, no-store", "X-Content-Type-Options": "nosniff",
+    } });
+  }
   const c = record.colaborador;
   const profile = c.empresaId === empresaId && original.colaboradorId === record.colaboradorId
     ? { cpf: c.cpf, cargo: c.cargo, setor: c.setor?.nome, unidade: c.unidade?.nome } : {};

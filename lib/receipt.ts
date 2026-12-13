@@ -1,6 +1,7 @@
 import { createHash, createHmac } from "node:crypto";
 
-export const receiptTerm = "Conferi os EPIs, seus CAs e as quantidades e confirmo o recebimento dos itens discriminados nesta entrega.";
+import { acceptance } from "./acceptance";
+export const receiptTerm = acceptance.text;
 
 type Delivery = {
   id: string;
@@ -19,7 +20,8 @@ type Employee = { id: string; nome: string; matricula: string | null };
 
 export function receipt(delivery: Delivery, employee: Employee) {
   return {
-    version: 2,
+    version: 3,
+    acceptance,
     entregaId: delivery.id,
     empresaId: delivery.empresaId,
     empresa: delivery.empresa.nome,
@@ -40,7 +42,7 @@ export function receipt(delivery: Delivery, employee: Employee) {
 
 export function reviewSeal(snapshot: ReturnType<typeof receipt>, operator: string, secret: string) {
   return createHmac("sha256", secret)
-    .update(JSON.stringify(["epi:review:v2", operator, snapshot])).digest("hex");
+    .update(JSON.stringify(["epi:review:v3", operator, snapshot])).digest("hex");
 }
 
 export function sealSignature(payload: string, key: string) {

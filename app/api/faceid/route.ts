@@ -1,3 +1,4 @@
+import { acceptance, hasCA } from "@/lib/acceptance";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { randomBytes, scryptSync } from "node:crypto";
@@ -17,21 +18,21 @@ const body = z.discriminatedUnion("action", [
     colaboradorId: z.string().min(1).max(128),
     pin: z.string().regex(/^\d{8,12}$/),
     entregaId: z.string().min(1).max(128),
-    accept: z.literal(true),
+    accept: z.literal(true), termVersion: z.literal(acceptance.version),
     review: z.string().regex(/^[0-9a-f]{64}$/),
   }),
   z.object({
     action: z.literal("startFace"),
     colaboradorId: z.string().min(1).max(128),
     entregaId: z.string().min(1).max(128),
-    accept: z.literal(true),
+    accept: z.literal(true), termVersion: z.literal(acceptance.version),
     review: z.string().regex(/^[0-9a-f]{64}$/),
   }),
   z.object({
     action: z.literal("finishFace"), token: z.string().regex(/^[a-f0-9]{64}$/), facialId: facialIdSchema,
     colaboradorId: z.string().min(1).max(128),
     entregaId: z.string().min(1).max(128),
-    accept: z.literal(true),
+    accept: z.literal(true), termVersion: z.literal(acceptance.version),
     review: z.string().regex(/^[0-9a-f]{64}$/),
   }),
 ]);
@@ -87,6 +88,9 @@ export async function POST(req: Request) {
     if (!equal(b.review, reviewSeal(snapshot, operator, key))) {
       return fail("A ficha foi alterada. Recarregue e confira os itens antes de assinar.", 409);
     }
+    if (snapshot.itens.some(item => !hasCA(item.ca))) {
+      return fail("Confira o número do CA de cada EPI antes de assinar.", 422);
+    }
     let faceAuth: { startedAt: string; receivedAt: string; attempt: string } | undefined;
     if (b.action !== "sign") {
       const config = faceioForCompany(empresaId);
@@ -112,7 +116,12 @@ export async function POST(req: Request) {
     }
     const assinadoEm = new Date();
     const signaturePayload = JSON.stringify({
-      ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth,
+      ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), audit: {
+        accepted: true, termVersion: b.termVersion, reviewedDigest: b.review,
+        channel: faceAuth ? "FACEIO_AUTH_WEBHOOK" : "PIN",
+        ...(faceAuth ? { correlation: "matching_face_and_active_time_window" } : {}),
+      },
+      method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth,
     });
     await tx.entrega.update({
       where: { id: e.id },

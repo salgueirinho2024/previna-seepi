@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { acceptance } from "@/lib/acceptance";
 import { useRouter } from "next/navigation";
 
 type Widget = {
@@ -197,6 +198,11 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
       <h2 className="font-bold">{enrollment ? "Credenciais do colaborador" : "Confirmar recebimento"}</h2>
       <FaceioStatus registered={registered} deleting={deleting} />
       {enrollment && !faceioPublicId && <p className="text-sm">{hasPin ? "PIN individual cadastrado." : "Peça ao colaborador para definir e digitar seu PIN em particular."}</p>}
+      {!enrollment && <div className="space-y-1 rounded-lg bg-ink-100/40 p-3 text-sm">
+        <strong>Termo de adesão por entrega · {acceptance.version}</strong>
+        <p>{acceptance.notice}</p>
+        <a className="underline" href="/privacidade" target="_blank" rel="noopener noreferrer">Consultar aviso de privacidade antes de assinar</a>
+      </div>}
       {!enrollment && <p className="text-sm">Confira os itens da ficha. Você também pode imprimir, assinar à mão e entregar a ficha ao responsável.</p>}
       {!faceioPublicId && (!enrollment || !hasPin) && (
         <label className="block text-sm">
@@ -216,7 +222,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
           <p className="text-sm">Ao tocar no botão e concluir o reconhecimento facial, você assina esta entrega.</p>
           <button type="button" className="btn-primary" disabled={busy || cameraNeedsReload || !review}
             onClick={() => run(() => withWidget(faceioPublicId, async capture => {
-              const fields = { colaboradorId, entregaId, review, accept: true };
+              const fields = { colaboradorId, entregaId, review, termVersion: acceptance.version, accept: true };
               const { token } = await request("/api/faceid", { ...fields, action: "startFace" });
               const { facialId } = await capture("authenticate");
               setMessage("Aguardando confirmação do FACEIO…");
@@ -233,13 +239,13 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
                 await new Promise(resolve => setTimeout(resolve, 1500));
               }
               throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
-            }))}>Confirmar recebimento com o rosto</button>
+            }))}>Aceitar e assinar com o rosto</button>
         </div>
       )}
       {!faceioPublicId && (!enrollment || !hasPin) && <button type="button" className={enrollment ? "btn-primary" : "btn-secondary"}
         disabled={busy || !validPin || (!enrollment && (!accept || !review))}
         onClick={() => run(async () => {
-          await request("/api/faceid", { action: enrollment ? "enroll" : "sign", colaboradorId, entregaId, pin, accept, review });
+          await request("/api/faceid", { action: enrollment ? "enroll" : "sign", colaboradorId, entregaId, pin, accept, termVersion: acceptance.version, review });
           setPin("");
           setMessage(enrollment ? "PIN cadastrado." : "Entrega assinada por PIN.");
           router.refresh();

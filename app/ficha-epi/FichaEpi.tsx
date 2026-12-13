@@ -1,3 +1,4 @@
+import { hasCA } from "@/lib/acceptance";
 import { SignatureQr } from "@/components/SignatureQr";
 import { faceioForCompany } from "@/lib/faceio";
 import { FaceId } from "@/components/FaceId";
@@ -34,8 +35,9 @@ export default async function FichaEpi({
   if (!colaborador || (entregaId && colaborador.entregas.length === 0)) notFound();
 
   const entrega = entregaId ? colaborador.entregas[0] : undefined;
+  const missingCA = entrega?.itens.filter(i => !hasCA(i.item.ca)).map(i => i.item.nome) ?? [];
   const secret = process.env.EPI_SIGNATURE_SECRET;
-  const review = entrega && !entrega.assinado && secret && secret.length >= 32
+  const review = entrega && !entrega.assinado && !missingCA.length && secret && secret.length >= 32
     ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador), session.user.id, secret)
     : undefined;
 
@@ -156,15 +158,18 @@ export default async function FichaEpi({
         </div>
 
         {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>Use o PDF assinado para imprimir a versão original. O QR consulta a integridade do registro.</p></div>}
+        {entregaId && entrega?.signaturePayload && session.user.role === "admin" &&
+          <a className="btn-secondary mt-3 inline-flex print:hidden" href={`/api/assinatura-pdf/${entregaId}?view=audit`}>Baixar evidências da assinatura (JSON)</a>}
+        {entrega && !entrega.assinado && missingCA.length > 0 &&
+          <p role="alert" className="my-4 rounded-lg bg-amber-50 p-4 text-amber-900">Assinatura eletrônica bloqueada. Confira o CA no cadastro, corrija e reabra a ficha. Itens: {missingCA.join(", ")}.</p>}
         {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
           faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
           registered={!!colaborador.faceioFingerprint} deleting={colaborador.faceioDeleting} />}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
           <p>
-            Declaro ter recebido treinamento sobre o uso correto, guarda e conservação do(s) Equipamento(s) de
-            Proteção Individual acima relacionado(s), comprometendo-me a utilizá-lo(s) para a finalidade a que se
-            destina(m), de acordo com a NR-6, comunicando qualquer alteração que o torne impróprio para uso.
+            Esta ficha registra o recebimento dos EPIs. Registre treinamentos separadamente.
+            Utilize os equipamentos para a finalidade prevista e informe qualquer condição que impeça o uso seguro.
           </p>
 
           <div className="grid grid-cols-1 gap-10 pt-10 sm:grid-cols-2 print:grid-cols-2">

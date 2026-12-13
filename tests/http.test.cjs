@@ -46,7 +46,7 @@ function post(path, json, options = {}) {
 }
 
 function credential(actor, action, args = {}, target = actor.employee) {
-  return post("/api/faceid", { action, colaboradorId: target.id, pin, ...args }, { cookie: actor.cookie });
+  return post("/api/faceid", { action, colaboradorId: target.id, pin, termVersion:require("../lib/acceptance.ts").acceptance.version, ...args }, { cookie: actor.cookie });
 }
 
 function biometrics(actor, action, args = {}, target = actor.employee) {
@@ -135,7 +135,7 @@ test("integração HTTP, banco PostgreSQL e migração com FACEIO simulado", asy
       assert.equal(ficha.status, 200);
       const fichaHtml = await ficha.text();
       assert.doesNotMatch(fichaHtml, /Assinar por PIN/);
-      assert.match(fichaHtml, /Confirmar recebimento com o rosto/);
+      assert.match(fichaHtml, /Aceitar e assinar com o rosto/);
       assert(fichaHtml.includes(review));
       const sign = (actor, extra = {}) => credential(actor, "startFace", { entregaId: deliveryA.id, accept: true, review, ...extra });
       assert.equal((await credential(a, "startFace", { entregaId: deliveryB.id, accept: true, review })).status, 409);

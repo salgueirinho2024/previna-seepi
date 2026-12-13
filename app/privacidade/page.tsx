@@ -1,3 +1,4 @@
+import { acceptance } from "@/lib/acceptance";
 import Link from "next/link";
 
 export const metadata = { title: "Política de Privacidade | Previna-se EPI" };
@@ -6,10 +7,11 @@ export default function Privacidade() {
   return (
     <main className="card mx-auto my-6 max-w-3xl space-y-5 p-6 sm:my-12 sm:p-10">
       <h1 className="text-2xl font-bold">Política de Privacidade</h1>
+      <p>Aviso de assinatura · {acceptance.version}</p><p>{acceptance.notice}</p>
       <p>O Previna-se EPI registra o fornecimento de equipamentos de proteção individual. A empresa responsável pela entrega define a finalidade, as bases legais, os prazos e os canais para exercício dos direitos. Peça ao RH ou ao encarregado de dados da sua empresa a identificação e o contato do controlador.</p>
       <section className="space-y-2">
         <h2 className="font-semibold">Dados do registro de entrega</h2>
-        <p>A ficha pode conter nome, matrícula, empresa, equipamentos, CA, quantidade e data de entrega. Na assinatura eletrônica, o sistema registra a declaração de recebimento, o operador e a data e hora. O PIN é armazenado como hash com salt. A opção impressa permite registrar o recebimento sem biometria.</p>
+        <p>A ficha pode conter nome, matrícula, empresa, equipamentos, CA, quantidade e data de entrega. Na assinatura eletrônica, o sistema registra a declaração de recebimento, o operador e a data e hora. Administradores da empresa podem exportar evidências da assinatura, inclusive a declaração aceita e a referência da tentativa. O aceite da entrega não autoriza outros usos da biometria. Quando utilizado, o PIN é armazenado como hash com salt. A opção impressa permite registrar o recebimento sem biometria.</p>
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Biometria facial</h2>

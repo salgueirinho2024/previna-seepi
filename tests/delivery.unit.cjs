@@ -10,7 +10,7 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  NEXT_PUBLIC_FACEIO_PUBLIC_ID:"fio-test", EPI_FACEIO_STORAGE_KEY:"a".repeat(64), FACEIO_WEBHOOK_TOKEN:"test",FACEIO_API_KEY:"test"});
  const c={id:"c",nome:"Teste",faceioFingerprint:fingerprint(faceioConfig(),"person"),faceioEncryptedId:"mock",
  signaturePin:null};
- const deliveries=["a","b"].map(id=>({id,empresaId,empresa:{nome:"Test"},itens:[{id:"1",item:{empresaId,nome:"EPI"},quantidade:1}]}));
+ const deliveries=["a","b"].map(id=>({id,empresaId,empresa:{nome:"Test"},itens:[{id:"1",item:{empresaId,nome:"EPI",ca:"12345"},quantidade:1}]}));
  const db={user:{findFirst:()=>({})},$transaction:fn=>fn(db),$queryRaw:()=>[],
  colaborador:{findFirst:()=>c,findMany:({where})=>where.faceioFingerprint.in.includes(c.faceioFingerprint)?[c]:[],
  update:({data})=>Object.assign(c,data),updateMany:({data})=>Object.assign(c,data)},
@@ -20,9 +20,13 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  ["../lib/auth.ts",{}],["../lib/prisma.ts",{prisma:db}]]) require.cache[require.resolve(path)]={loaded:true,exports};
  const sign=require("../app/api/faceid/route.ts").POST, hook=require("../app/api/faceio/webhook/route.ts").POST;
  const post=(fn,body)=>fn(new Request("https://example.org/api",{method:"POST",headers:{origin:"https://example.org","content-type":"application/json","www-authenticate":"Bearer test"},body:JSON.stringify(body)}));
- const args=deliveries.map(e=>({entregaId:e.id,colaboradorId:c.id,accept:true,review:reviewSeal(receipt(e,c),"u",key)}));
+ const args=deliveries.map(e=>({entregaId:e.id,colaboradorId:c.id,accept:true,termVersion:require("../lib/acceptance.ts").acceptance.version,review:reviewSeal(receipt(e,c),"u",key)}));
  assert.equal((await post(sign,{...args[0],action:"sign",pin:"12345678"})).status,403);
  assert.equal((await post(sign,{...args[0],action:"startFace",accept:false})).status,400);
+ assert.equal((await post(sign,{...args[0],action:"startFace",termVersion:"old"})).status,400);
+ deliveries[0].itens[0].item.ca=null;
+ assert.equal((await post(sign,{...args[0],review:reviewSeal(receipt(deliveries[0],c),"u",key),action:"startFace"})).status,422);
+ deliveries[0].itens[0].item.ca="12345";
  const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
  assert.ok(token);
  assert.equal(currentAttempt(c.faceChallenge,c.faceioFingerprint,Date.now()+121000),undefined);
@@ -32,6 +36,10 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
  assert.equal((await post(sign,{...args[0],...finish,facialId:"other"})).status,403);
  assert.equal((await post(sign,{...args[0],...finish})).status,200);
+ const saved=JSON.parse(deliveries[0].signaturePayload);
+ assert.equal(saved.audit.termVersion,args[0].termVersion);
+ assert.equal(saved.acceptance.text,saved.term);
+ assert.ok(saved.faceAuth.receivedAt);
  assert.equal(deliveries[0].assinaturaTipo,"eletronica_facial");
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
  assert.ok(!deliveries[1].assinado);
