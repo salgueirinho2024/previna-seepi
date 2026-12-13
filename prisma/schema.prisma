@@ -341,3 +341,20 @@ model EpiPdfOriginal {
   criadoEm DateTime @default(now()) @db.Timestamptz(3)
   dados Bytes
 }
+
+model DiditAttempt {
+  id String @id
+  empresaId String
+  colaboradorId String
+  entregaId String?
+  operador String
+  workflow String
+  reference String
+  challenge String @unique
+  review String
+  sessionId String? @unique
+  estado String
+  inicio DateTime @db.Timestamptz(3)
+  fim DateTime? @db.Timestamptz(3)
+  @@index([empresaId,colaboradorId,estado])
+}

@@ -70,6 +70,9 @@ export async function updateColaborador(
 export async function deleteColaborador(id: string, modulo?: string) {
   "use server";
   const session = await requireSession();
+  if(process.env.DIDIT_EMPRESA_ID===session.user.empresaId && await prisma.diditAttempt.findFirst({
+    where:{empresaId:session.user.empresaId,colaboradorId:id,estado:{in:["ATIVA","VINCULADA"]}},select:{id:true}
+  }))return;
   await prisma.colaborador.deleteMany({
     where: {
       id, empresaId: session.user.empresaId, faceioFingerprint: null, faceTemplate: null,

@@ -28,7 +28,7 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  deliveries[0].itens[0].item.ca=null;
  assert.equal((await post(sign,{...args[0],review:reviewSeal(receipt(deliveries[0],c),"u",key),action:"startFace"})).status,422);
  deliveries[0].itens[0].item.ca="12345";
- for(const reason of ["camera","pad","mismatch"]){
+ for(const reason of ["camera","network","pad","mismatch"]){
    const {token}=await (await post(sign,{...args[0],action:"startFace"})).json();
    const op=reason!=="mismatch"?{action:"cancelFace",reason}:{action:"finishFace",facialId:"other"};
    assert.equal((await post(sign,{...args[0],...op,token})).status,reason!=="mismatch"?200:403);
@@ -59,7 +59,7 @@ test("Entrega individual com sessão, Prisma e FACEIO simulados", async () => {
  assert.equal(deliveries[0].assinaturaTipo,"eletronica_facial");
  assert.equal((await post(sign,{...args[1],...finish})).status,409);
  assert.ok(!deliveries[1].assinado);
- assert.deepEqual(events,["CA_INVALIDO","TENTATIVA_INICIADA","CAMERA_INTERROMPIDA","TENTATIVA_INICIADA","ALERTA_PAD_CLIENTE","TENTATIVA_INICIADA","ROSTO_DIVERGENTE","TENTATIVA_INICIADA","AUTH_RECEBIDO","DESAFIO_PRESENCIAL","PRESENCA_CONFIRMADA_OPERADOR","ASSINATURA_FACIAL"]);
+ assert.deepEqual(events,["CA_INVALIDO","TENTATIVA_INICIADA","CAMERA_INTERROMPIDA","TENTATIVA_INICIADA","FALHA_DE_COMUNICACAO","TENTATIVA_INICIADA","ALERTA_PAD_CLIENTE","TENTATIVA_INICIADA","ROSTO_DIVERGENTE","TENTATIVA_INICIADA","AUTH_RECEBIDO","DESAFIO_PRESENCIAL","PRESENCA_CONFIRMADA_OPERADOR","ASSINATURA_FACIAL"]);
  process.env.EPI_PROOF_MODE="strict";
  assert.equal((await post(sign,{...args[1],action:"startFace"})).status,503);
  const crypto=require("node:crypto");

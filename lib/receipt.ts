@@ -18,10 +18,10 @@ type Delivery = {
 
 type Employee = { id: string; nome: string; matricula: string | null };
 
-export function receipt(delivery: Delivery, employee: Employee) {
+export function receipt(delivery: Delivery, employee: Employee, terms: typeof acceptance = acceptance) {
   return {
     version: 3,
-    acceptance,
+    acceptance: terms,
     entregaId: delivery.id,
     empresaId: delivery.empresaId,
     empresa: delivery.empresa.nome,
@@ -30,7 +30,7 @@ export function receipt(delivery: Delivery, employee: Employee) {
     nome: employee.nome,
     matricula: employee.matricula,
     entregueEm: delivery.entregueEm,
-    term: receiptTerm,
+    term: terms.text,
     itens: [...delivery.itens].sort((a, b) => a.id.localeCompare(b.id)).map((i) => ({
       nome: i.item.nome,
       ca: i.item.ca,

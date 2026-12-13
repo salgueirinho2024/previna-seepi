@@ -1,3 +1,5 @@
+import {automatic} from "@/lib/didit";
+import {Didit} from "@/components/Didit";
 import { faceioForCompany } from "@/lib/faceio";
 import { FaceId } from "@/components/FaceId";
 import Link from "next/link";
@@ -36,6 +38,8 @@ export default async function ColaboradorDetalhePage({
   });
   if (!colaborador) notFound();
 
+  const useDidit=automatic(colaborador.empresaId);
+  const linked=useDidit && !!await prisma.diditAttempt.findFirst({where:{empresaId:colaborador.empresaId,colaboradorId:colaborador.id,estado:"VINCULADA"},select:{id:true}});
   const isTreinamentos = searchParams.modulo === "treinamentos";
   const sufixoModulo = isTreinamentos ? "?modulo=treinamentos" : "";
   const outroModuloHref = isTreinamentos ? `/colaboradores/${colaborador.id}` : `/colaboradores/${colaborador.id}?modulo=treinamentos`;
@@ -92,10 +96,10 @@ export default async function ColaboradorDetalhePage({
             Cadastro facial e assinatura eletrônica
           </h2>
           <a className="btn-secondary" href={`/colaboradores/${colaborador.id}/auditoria`}>Ver histórico de assinaturas</a>
-          <FaceId colaboradorId={colaborador.id} enrollment
+          {useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} /> : <FaceId colaboradorId={colaborador.id} enrollment
             faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
             hasPin={!!colaborador.signaturePin} registered={!!colaborador.faceioFingerprint}
-            deleting={colaborador.faceioDeleting} hasPendingEnrollment={!!colaborador.faceioEnrollment} legacy={!!colaborador.faceTemplate} />
+            deleting={colaborador.faceioDeleting} hasPendingEnrollment={!!colaborador.faceioEnrollment} legacy={!!colaborador.faceTemplate} />}
         </div>
       )}
 

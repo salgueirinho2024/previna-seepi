@@ -53,6 +53,7 @@ function loadWidget(scope: WidgetWindow): Promise<WidgetConstructor> {
 class FaceioReloadRequired extends Error {}
 
 async function withWidget<T>(appId: string, operation: (capture: (method: "enroll" | "authenticate") => Promise<{ facialId: string }>) => Promise<T>): Promise<T> {
+  if (!navigator.onLine) throw new Error("Sem conexão. Reconecte antes de iniciar a câmera.");
   if (!appId) throw new Error("O FACEIO não está configurado.");
   if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
     throw new Error("A câmera exige HTTPS e um navegador compatível.");
@@ -93,7 +94,7 @@ const errors: Record<string, string> = {
   PAD_ATTACK: "O FACEIO rejeitou a apresentação facial.",
   WRONG_PIN_CODE: "PIN do FACEIO incorreto.",
   FACE_MISMATCH: "As capturas não coincidiram. Confira o enquadramento.",
-  NETWORK_IO: "Falha de comunicação com o FACEIO.",
+  NETWORK_IO: "O FACEIO interrompeu a conexão. Confira o status da ficha antes de tentar de novo. Aguarde até dois minutos desde o início, recarregue e teste outra rede. Não duplique a entrega.",
   PROCESSING_ERR: "O FACEIO retornou uma falha de processamento.",
   TERMS_NOT_ACCEPTED: "Confira o aceite do aviso exibido pelo FACEIO.",
   UI_NOT_READY: "A câmera ainda está inicializando. Tente novamente.",
@@ -165,7 +166,7 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
         setMessage("O FACEIO recusou o reinício da sessão. Abra uma sessão nova pelo botão abaixo.");
       } else if (typeof error === "number") {
         const name = getWidgetErrorName(error);
-        setCameraNeedsReload(name === "SESSION_IN_PROGRESS");
+        setCameraNeedsReload(name === "SESSION_IN_PROGRESS" || name === "NETWORK_IO");
         const text = (name && errors[name]) || "O FACEIO interrompeu a operação.";
         setMessage(`${text} Código do FACEIO: ${name ? `${name} (${error})` : error}.`);
       } else {
@@ -253,7 +254,11 @@ export function FaceId({ colaboradorId, entregaId, enrollment, review, term, fac
               reason = "timeout";
               throw new Error("Confirmação não recebida. Confira o webhook AUTH e tente novamente após dois minutos.");
               } catch (error) {
-                if (reason === "camera" && typeof error === "number" && getWidgetErrorName(error) === "PAD_ATTACK") reason = "pad";
+                if (reason === "camera" && typeof error === "number") {
+                  const code = getWidgetErrorName(error);
+                  if (code === "PAD_ATTACK") reason = "pad";
+                  if (code === "NETWORK_IO") reason = "network";
+                }
                 await request("/api/faceid", { action: "cancelFace", colaboradorId, entregaId, token, reason }).catch(() => null);
                 throw error;
               }

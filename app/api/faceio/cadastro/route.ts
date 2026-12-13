@@ -1,3 +1,4 @@
+import { automatic } from "@/lib/didit";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { randomBytes } from "node:crypto";
@@ -32,6 +33,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return fail("Dados do cadastro inválidos.");
   const b = parsed.data;
   const { id: operator, empresaId } = session.user;
+  if (automatic(empresaId) && b.action!=="delete" && b.action!=="deleteLegacy") return fail("Use o fluxo de prova de vida da empresa.",403);
   const current = await prisma.user.findFirst({ where: { id: operator, empresaId }, select: { role: true } });
   if (!current || (b.action !== "diagnose" && current.role !== "admin")) return fail("Acesso restrito.", 403);
   const where = { id: b.colaboradorId, empresaId };

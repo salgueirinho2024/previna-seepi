@@ -1,3 +1,6 @@
+import {diditAcceptance} from "@/lib/acceptance";
+import {automatic} from "@/lib/didit";
+import {Didit} from "@/components/Didit";
 import { hasCA } from "@/lib/acceptance";
 import { SignatureQr } from "@/components/SignatureQr";
 import { faceioForCompany } from "@/lib/faceio";
@@ -34,11 +37,13 @@ export default async function FichaEpi({
   });
   if (!colaborador || (entregaId && colaborador.entregas.length === 0)) notFound();
 
+  const useDidit=automatic(colaborador.empresaId);
+  const linked=useDidit && !!await prisma.diditAttempt.findFirst({where:{empresaId:colaborador.empresaId,colaboradorId:colaborador.id,estado:"VINCULADA"},select:{id:true}});
   const entrega = entregaId ? colaborador.entregas[0] : undefined;
   const missingCA = entrega?.itens.filter(i => !hasCA(i.item.ca)).map(i => i.item.nome) ?? [];
   const secret = process.env.EPI_SIGNATURE_SECRET;
   const review = entrega && !entrega.assinado && !missingCA.length && secret && secret.length >= 32
-    ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador), session.user.id, secret)
+    ? reviewSeal(receipt({ ...entrega, empresa: colaborador.empresa }, colaborador, useDidit ? diditAcceptance : undefined), session.user.id, secret)
     : undefined;
 
   // Uma linha por item entregue, na ordem cronológica das entregas.
@@ -65,7 +70,7 @@ export default async function FichaEpi({
         {entregaId && entrega?.signaturePayload
           ? <a className="btn-secondary" href={`/api/assinatura-pdf/${entregaId}?view=print`} target="_blank" rel="noopener noreferrer">Abrir PDF para imprimir</a>
           : <PrintButton />}
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>{entrega?.pdfOriginal ? "Baixar PDF com certificado" : "Baixar PDF da ficha"}</a>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <a className="btn-primary" href={`/api/assinatura-pdf/${entregaId}`}>Baixar PDF da ficha</a>}
       </div>
 
       <div className="card p-4 sm:p-8 print:border-0 print:p-0 print:shadow-none">
@@ -157,14 +162,14 @@ export default async function FichaEpi({
         </table>
         </div>
 
-        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>O QR consulta a integridade do registro.</p><p>{entrega?.pdfOriginal ? `PDF arquivado com certificado · SHA-256 do arquivo: ${entrega.pdfOriginal.pdfSha256}` : "Ficha com aceite eletrônico. PDF sem certificado digital."}</p></div>}
+        {entregaId && colaborador.entregas[0]?.signaturePayload && <div className="mt-4 break-all text-xs print:hidden"><strong>Evidência eletrônica (registro original)</strong><p>SHA-256: {colaborador.entregas[0].signatureDigest}</p>{colaborador.entregas[0].signatureDigest && <SignatureQr digest={colaborador.entregas[0].signatureDigest}/>}<p>O QR consulta a integridade do registro.</p><p>{entrega?.pdfOriginal ? `PDF original arquivado · SHA-256 do arquivo: ${entrega.pdfOriginal.pdfSha256}` : "O PDF é uma cópia da ficha com aceite eletrônico."}</p></div>}
         {entregaId && entrega?.signaturePayload && session.user.role === "admin" &&
           <a className="btn-secondary mt-3 inline-flex print:hidden" href={`/api/assinatura-pdf/${entregaId}?view=audit`}>Baixar evidências da assinatura (JSON)</a>}
         {entrega && !entrega.assinado && missingCA.length > 0 &&
           <p role="alert" className="my-4 rounded-lg bg-amber-50 p-4 text-amber-900">Assinatura eletrônica bloqueada. Confira o CA no cadastro, corrija e reabra a ficha. Itens: {missingCA.join(", ")}.</p>}
-        {entregaId && !colaborador.entregas[0]?.assinado && <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
+        {entregaId && !colaborador.entregas[0]?.assinado && (useDidit ? <Didit colaboradorId={colaborador.id} linked={linked} entregaId={entregaId} review={review} /> : <FaceId colaboradorId={colaborador.id} entregaId={entregaId} review={review} term={receiptTerm}
           faceioPublicId={faceioForCompany(colaborador.empresaId)?.appId}
-          registered={!!colaborador.faceioFingerprint} deleting={colaborador.faceioDeleting} />}
+          registered={!!colaborador.faceioFingerprint} deleting={colaborador.faceioDeleting} />)}
         {/* Declaração e assinatura */}
         <div className="mt-10 space-y-6 text-xs text-ink-700">
           <p>

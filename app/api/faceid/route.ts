@@ -1,6 +1,6 @@
-import { pdfEnabled, signOriginal } from "@/lib/pdf-crypto";
 import { challenge, issuerReady, required, type Evidence } from "@/lib/individual-proof";
 import { acceptance, hasCA } from "@/lib/acceptance";
+import { automatic } from "@/lib/didit";
 import { getServerSession } from "next-auth";
 import { NextResponse } from "next/server";
 import { randomBytes, randomInt, scryptSync } from "node:crypto";
@@ -56,6 +56,7 @@ export async function POST(req: Request) {
   if (!parsed.success) return fail("Confira os dados da entrega e a confirmação.");
   const b = parsed.data;
   const { id: operator, empresaId } = session.user;
+  if (automatic(empresaId)) return fail("Use o fluxo de prova de vida da empresa.",403);
   const user = await prisma.user.findFirst({ where: { id: operator, empresaId }, select: { role: true } });
   if (!user) return fail("Sessão inválida.", 403);
 
@@ -152,9 +153,7 @@ export async function POST(req: Request) {
       await tx.colaborador.update({ where: { id: c.id }, data: { faceChallenge: null } });
     }
     const assinadoEm = new Date();
-    const archiveRequired=pdfEnabled(empresaId);
     const signaturePayload = JSON.stringify({
-      archiveRequired,
       ...snapshot, operador: operator, assinadoEm: assinadoEm.toISOString(), audit: {
         accepted: true, termVersion: b.termVersion, reviewedDigest: b.review,
         channel: faceAuth ? "FACEIO_AUTH_WEBHOOK" : "PIN",
@@ -163,18 +162,6 @@ export async function POST(req: Request) {
       method: faceAuth ? "FACEIO" : "PIN_INDIVIDUAL", faceAuth, presencial,
     });
     const seal=sealSignature(signaturePayload,key);
-    let archive;
-    if (archiveRequired) {
-      const profile=await tx.colaborador.findFirst({where:{id:c.id,empresaId},select:{
-        cpf:true,cargo:true,setor:{select:{nome:true}},unidade:{select:{nome:true}}}});
-      try {
-        archive=await signOriginal(empresaId,signaturePayload,seal.signatureDigest,{
-          cpf:profile?.cpf,cargo:profile?.cargo,setor:profile?.setor?.nome,unidade:profile?.unidade?.nome});
-      } catch {
-        await log("PDF_FALHOU", e.id, faceAuth?.attempt);
-        return fail("Falha ao assinar o PDF. A ficha permanece pendente. Confira o certificado da empresa.",503);
-      }
-    }
     await tx.entrega.update({
       where: { id: e.id },
       data: {
@@ -182,10 +169,6 @@ export async function POST(req: Request) {
         ...seal,
       },
     });
-    if (archive) {
-      await tx.epiPdfOriginal.create({data:archive});
-      await log("PDF_ASSINADO_CERTIFICADO",e.id,faceAuth?.attempt);
-    }
     if(presencial)await log("PRESENCA_CONFIRMADA_OPERADOR",e.id,faceAuth?.attempt);
     await log(faceAuth ? "ASSINATURA_FACIAL" : "ASSINATURA_PIN", e.id, faceAuth?.attempt);
     return NextResponse.json({ ok: true });

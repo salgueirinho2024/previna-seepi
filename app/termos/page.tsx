@@ -19,7 +19,7 @@ export default function Termos() {
       </section>
       <section className="space-y-2">
         <h2 className="font-semibold">Responsabilidades</h2>
-        <p>A empresa administra as credenciais, define os procedimentos de comprovação de identidade, controla acesso, retenção e extração de relatórios e disponibiliza um canal para correções e direitos dos titulares. A ativação do FACEIO depende de homologação, análise de proteção de dados e divulgação das informações complementares pela empresa.</p>
+        <p>A empresa administra as credenciais, define os procedimentos de comprovação de identidade, controla acesso, retenção e extração de relatórios e disponibiliza um canal para correções e direitos dos titulares. A ativação da Didit ou do FACEIO depende de homologação, análise de proteção de dados e divulgação das informações complementares pela empresa.</p>
       </section>
       <Link className="underline" href="/privacidade">Política de Privacidade</Link>
     </main>
