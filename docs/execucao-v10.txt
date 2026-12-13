@@ -1,0 +1,167 @@
+
+> epi-manager@1.0.0 lint
+> eslint app components lib prisma
+
+
+> epi-manager@1.0.0 test
+> node --import tsx --test tests/*.unit.cjs
+
+✔ CA ausente ou sem número é rejeitado (0.906806ms)
+✔ Exportação exige administrador da empresa e registro íntegro (116.272091ms)
+✔ Entrega e assinatura no horário de Brasília (35.955105ms)
+✔ Virada do dia em Brasília (0.456388ms)
+✔ Provedor externo FACEIO desativado inclusive com configuração antiga (173.394313ms)
+✔ Didit exige prova de vida e comparação automáticas na mesma sessão (5.254044ms)
+✔ Didit desativado (141.692972ms)
+✔ selo válido e adulterações rejeitadas (0.712413ms)
+✔ PDF com cabeçalho, QR vetorial e xref (27.26971ms)
+✔ PIN existente mantém o formato scrypt e rejeita entradas inválidas (159.163901ms)
+✔ AES-GCM protege o Facial ID e autentica empresa, colaborador e aplicação (1.698989ms)
+✔ autenticação e esquema do webhook usam somente os campos documentados (1.903678ms)
+✔ vínculo da conferência muda com operador, entrega, CA e quantidade (0.641917ms)
+✔ Separação de aquisição, PAD e reconhecimento (1.052675ms)
+✔ Alterações no evento e no PDF invalidam selos (170.620069ms)
+✔ V2 real executa em CPU com imagem sintética, sem avaliar precisão (186.654858ms)
+✔ referência criptografada fica restrita à pessoa e à empresa (2.318002ms)
+✔ cadastro e entrega com câmera, sessão e banco simulados (372.564204ms)
+✔ crop stays inside image (0.574435ms)
+✔ class 1 logits and invalid outputs (0.207823ms)
+✔ missing hash fails closed (0.644962ms)
+✔ MiniFASNet input preserves BGR byte intensity (1.099907ms)
+✔ Confere os bytes do arquivo histórico sem certificado ou senha (0.655538ms)
+✔ TOTP RFC 6238 truncado e recusa de código fora da janela (3.72399ms)
+✔ Conferência V2 e V1SE reais no mesmo JPEG (102.191625ms)
+✔ Qualidade do rosto e métricas sem falhas técnicas (2.548579ms)
+ℹ tests 26
+ℹ suites 0
+ℹ pass 26
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 558.731405
+
+> epi-manager@1.0.0 typecheck
+> next typegen && tsc --noEmit
+
+Generating route types...
+✓ Types generated successfully
+
+> epi-manager@1.0.0 build
+> node scripts/local-face-assets.cjs && prisma generate && next build
+
+Prisma schema loaded from prisma/schema.prisma
+
+✔ Generated Prisma Client (v5.22.0) to ./node_modules/@prisma/client in 115ms
+
+
+
+▲ Next.js 16.5.1 (Turbopack)
+✓ Running next.config.mjs took 12ms
+- Experiments (use with caution):
+  · serverActions
+
+  Creating an optimized production build ...
+✓ Compiled successfully in 1292ms
+  Running TypeScript ...
+  Finished TypeScript in 3.7s ...
+  Collecting page data using 8 workers ...
+  Generating static pages using 8 workers (0/37) ...
+  Generating static pages using 8 workers (9/37) 
+  Generating static pages using 8 workers (18/37) 
+  Generating static pages using 8 workers (27/37) 
+✓ Generating static pages using 8 workers (37/37) in 216ms
+  Finalizing page optimization ...
+
+Route (app)
+┌ ƒ /
+├ ○ /_not-found
+├ ƒ /api/assinatura-pdf/[entregaId]
+├ ƒ /api/auth/[...nextauth]
+├ ƒ /api/biometric-lab
+├ ƒ /api/certificados/[id]
+├ ƒ /api/comprovante
+├ ƒ /api/didit
+├ ƒ /api/faceid
+├ ƒ /api/faceio/cadastro
+├ ƒ /api/faceio/webhook
+├ ƒ /api/fichas-epi-assinadas/[id]
+├ ƒ /api/local-face
+├ ƒ /api/saude-biometria
+├ ƒ /auditoria
+├ ƒ /colaboradores
+├ ƒ /colaboradores/[id]
+├ ƒ /colaboradores/[id]/auditoria
+├ ƒ /colaboradores/[id]/editar
+├ ƒ /colaboradores/novo
+├ ƒ /configuracoes
+├ ƒ /dashboard
+├ ƒ /devolucoes
+├ ƒ /devolucoes/nova
+├ ƒ /didit/retorno/[id]
+├ ƒ /ficha-epi/[colaboradorId]
+├ ƒ /ficha-epi/[colaboradorId]/[entregaId]
+├ ƒ /ficha-treinamento/[colaboradorId]
+├ ƒ /inicio
+├ ƒ /inventario
+├ ƒ /inventario/[id]/editar
+├ ƒ /inventario/novo
+├ ƒ /laboratorio-biometrico
+├ ○ /login
+├ ○ /privacidade
+├ ○ /register
+├ ƒ /relatorios
+├ ƒ /setores
+├ ƒ /setores/[id]/editar
+├ ƒ /setores/novo
+├ ƒ /solicitacoes
+├ ƒ /solicitacoes/[id]
+├ ƒ /solicitacoes/nova
+├ ○ /termos
+├ ƒ /treinamentos
+├ ƒ /treinamentos/catalogo
+├ ƒ /treinamentos/catalogo/[id]/editar
+├ ƒ /treinamentos/catalogo/novo
+├ ƒ /treinamentos/configuracoes
+├ ƒ /treinamentos/registrar
+├ ƒ /treinamentos/relatorios
+└ ƒ /validar/[codigo]
+
+
+○  (Static)   prerendered as static content
+ƒ  (Dynamic)  server-rendered on demand
+
+waiting for server to start.... done
+server started
+Prisma schema loaded from prisma/schema.prisma
+
+🚀  Your database is now in sync with your Prisma schema. Done in 56ms
+
+Script executed successfully.
+Script executed successfully.
+Script executed successfully.
+Script executed successfully.
+Script executed successfully.
+▲ Next.js 16.5.1
+- Local:         http://127.0.0.1:3345
+- Network:       http://127.0.0.1:3345
+✓ Ready in 52ms
+✓ Running next.config.mjs took 10ms
+
+> epi-manager@1.0.0 test:integration
+> node --import tsx --test tests/http.test.cjs
+
+✔ PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria (2796.888983ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2930.11851
+Registros conferidos 15
+Registros conferidos 15
+Âncora alterada recusada.
+waiting for server to shut down.... done
+server stopped

@@ -1,0 +1,86 @@
+name: Conferência externa EPI
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+    inputs:
+      inicial:
+        description: Autorizar a primeira âncora em destino vazio
+        type: boolean
+        default: false
+permissions:
+  contents: read
+concurrency: epi-controle
+jobs:
+  conferir:
+    if: vars.EPI_CONTROL_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment: epi-controle
+    timeout-minutes: 35
+    env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci --no-audit
+      - run: sudo apt-get update -qq && sudo apt-get install -y age rclone postgresql-client
+      - name: Conferir modelos, descartar temporários e guardar histórico
+        env:
+          EPI_LOCAL_PAD_SHA256: 5ea7c96f5e45c3083d3dc4135a891c52b491a512d5b292fd111bbe51d68935a7
+          EPI_PAD_V1SE_ENABLED: 'true'
+          EPI_PAD_V1SE_SHA256: 6d8759f1a55b73eb73d1d487a1af51496da6e866ee31933c19ec6d495ff739fa
+          DATABASE_URL: ${{ secrets.CONTROL_DATABASE_URL }}
+          EPI_SIGNATURE_SECRET: ${{ secrets.EPI_SIGNATURE_SECRET }}
+          EPI_AUDIT_KEY: ${{ secrets.EPI_AUDIT_KEY }}
+          ANCHOR_SECRET: ${{ secrets.ANCHOR_SECRET }}
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+          EPI_VAULT_ENABLED: ${{ vars.EPI_VAULT_ENABLED }}
+          ALERT_URL: ${{ secrets.ALERT_URL }}
+          EPI_REMOTE: ${{ secrets.EPI_REMOTE }}
+          EPI_LAB_RETENTION_JSON: ${{ secrets.EPI_LAB_RETENTION_JSON }}
+          RCLONE_DATA: ${{ secrets.RCLONE_DATA }}
+          ANCHOR_INIT: ${{ inputs.inicial || false }}
+          TSA_URL: ${{ secrets.TSA_URL }}
+          TSA_CA: ${{ secrets.TSA_CA }}
+        run: |
+          umask 077
+          export RCLONE_CONFIG="$RUNNER_TEMP/rclone.conf"
+          export TSA_CA_FILE="$RUNNER_TEMP/tsa.pem"
+          printf '%s' "$RCLONE_DATA" > "$RCLONE_CONFIG"
+          printf '%s' "$TSA_CA" > "$TSA_CA_FILE"
+          bash scripts/independente.sh
+      - if: failure()
+        env:
+          ALERT_URL: ${{ secrets.ALERT_URL }}
+        run: curl --fail --proto '=https' --max-time 10 -H 'Content-Type:application/json' -d '{"text":"Falha no controle diário do Previna-Se EPI"}' "$ALERT_URL"
+  backup:
+    if: vars.EPI_CONTROL_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment: epi-controle
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: sudo apt-get update -qq && sudo apt-get install -y age rclone postgresql-client
+      - name: Backup independente e conferência de bytes
+        env:
+          EPI_REMOTE: ${{ secrets.EPI_REMOTE }}
+          RCLONE_DATA: ${{ secrets.RCLONE_DATA }}
+          BACKUP_DATABASE_URL: ${{ secrets.BACKUP_DATABASE_URL }}
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+        run: |
+          umask 077
+          export RCLONE_CONFIG="$RUNNER_TEMP/rclone.conf"
+          printf '%s' "$RCLONE_DATA" > "$RCLONE_CONFIG"
+          bash scripts/backup-remoto.sh
+      - if: failure()
+        env:
+          ALERT_URL: ${{ secrets.ALERT_URL }}
+        run: curl --fail --proto '=https' --max-time 10 -H 'Content-Type:application/json' -d '{"text":"Previna-Se EPI • falha no backup cifrado ou na verificação dos bytes"}' "$ALERT_URL"

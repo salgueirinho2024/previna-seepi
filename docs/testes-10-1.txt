@@ -1,0 +1,64 @@
+10.1 | 13/12/2026 | Homologação local com dados sintéticos. Lint, tipos e build concluídos. Extrato dos testes.
+✔ CA ausente ou sem número é rejeitado (0.941739ms)
+✔ Exportação exige administrador da empresa e registro íntegro (102.627233ms)
+✔ Entrega e assinatura no horário de Brasília (13.879749ms)
+✔ Virada do dia em Brasília (0.355105ms)
+✔ Provedor externo FACEIO desativado inclusive com configuração antiga (181.598539ms)
+✔ Didit exige prova de vida e comparação automáticas na mesma sessão (14.368705ms)
+✔ Didit desativado (141.713817ms)
+✔ selo válido e adulterações rejeitadas (0.845164ms)
+✔ PDF com cabeçalho, QR vetorial e xref (35.724602ms)
+✔ PIN existente mantém o formato scrypt e rejeita entradas inválidas (137.981266ms)
+✔ AES-GCM protege o Facial ID e autentica empresa, colaborador e aplicação (1.577458ms)
+✔ autenticação e esquema do webhook usam somente os campos documentados (1.962598ms)
+✔ vínculo da conferência muda com operador, entrega, CA e quantidade (0.600234ms)
+✔ Separação de aquisição, PAD e reconhecimento (4.748186ms)
+✔ Alterações no evento e no PDF invalidam selos (189.692382ms)
+✔ V2 real executa em CPU com imagem sintética, sem avaliar precisão (90.458223ms)
+✔ referência criptografada fica restrita à pessoa e à empresa (1.470045ms)
+✔ cadastro e entrega com câmera, sessão e banco simulados (237.64949ms)
+✔ crop stays inside image (0.76303ms)
+✔ class 1 logits and invalid outputs (0.217898ms)
+✔ missing hash fails closed (5.360669ms)
+✔ MiniFASNet input preserves BGR byte intensity (1.079337ms)
+✔ Confere os bytes do arquivo histórico sem certificado ou senha (0.542017ms)
+✔ TOTP RFC 6238 truncado e recusa de código fora da janela (2.937197ms)
+✔ Conferência V2 e V1SE reais no mesmo JPEG (76.282138ms)
+✔ Qualidade do rosto e métricas sem falhas técnicas (1.996228ms)
+✔ Simulação separa motores e ignora ensaios inválidos ou incompletos (0.506803ms)
+ℹ tests 27
+ℹ suites 0
+ℹ pass 27
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 605.062307
+✔ PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria (2955.735212ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 3112.169522
+✔ Login administrativo com 2FA, consumo único e revogação por rotação (237.548939ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 342.29646
+Registros conferidos 19
+Registros conferidos 19
+Âncora alterada recusada.
+Backup age, restauração, comparação dos hashes, selos e eventos e recusa de destino ocupado aprovados.
+Cópia cifrada conferida no destino.
+CPU, WASM, V2 e V1SE operacionais no executor.
+Registros conferidos 19
+CPU, WASM, V2 e V1SE operacionais no executor.
+Registros conferidos 19
+Dois ciclos de ancoragem com rclone local aprovados.

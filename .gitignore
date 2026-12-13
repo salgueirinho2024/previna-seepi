@@ -10,3 +10,10 @@ node_modules
 .env.*
 !.env.example
 public/face-local/
+anchor.json
+previous.json
+*.dump.age*
+*.tsr
+*.json.age
+epi-privado-*/
+Previna-EPI-*.zip

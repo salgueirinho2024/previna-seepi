@@ -39,7 +39,12 @@ async function tenant(name, id) {
     },
   });
   const employee = await db.colaborador.create({
-    data: { empresaId: company.id, nome: "PESSOA TESTE RESTRITA" },
+    data: {
+      empresaId: company.id,
+      nome: "PESSOA TESTE RESTRITA",
+      cpf: "000.000.000-00",
+      cargo: "Teste de cargo",
+    },
   });
   return {
     company,
@@ -97,6 +102,14 @@ test("PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria"
   try {
     const a = await tenant("A", "teste-local"),
       b = await tenant("B");
+    const health = base + "/api/saude-biometria";
+    assert.equal((await fetch(health, { method: "POST" })).status, 404);
+    const ok = await fetch(health, {
+      method: "POST",
+      headers: { Authorization: "Bearer " + process.env.EPI_MONITOR_TOKEN },
+    });
+    assert.equal(ok.status, 200);
+    assert.equal((await ok.json()).ok, true);
     const d = await delivery(a);
     const args = {
       entregaId: d.id,
@@ -125,14 +138,34 @@ test("PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria"
     const archive = await db.epiPdfOriginal.findUniqueOrThrow({
       where: { entregaId: d.id },
     });
+    assert.equal((await res.find(r=>r.status===200).json()).digest,archive.digest);
     for (let i = 0; i < 2; i++)
       assert.deepEqual(
         Buffer.from(await (await get(a, path)).arrayBuffer()),
         archive.dados,
       );
+    const evidence = await (await get(a, path + "?view=audit")).json();
+    const { verifyFile } = require("../lib/integrity.ts");
+    assert.equal(verifyFile(evidence, archive.dados), archive.pdfSha256);
+    assert.throws(() =>
+      verifyFile(evidence, Buffer.concat([archive.dados, Buffer.from("x")])),
+    );
+    assert.throws(() =>
+      verifyFile({ ...evidence, signatureSeal: "a".repeat(64) }, archive.dados),
+    );
     const report = await get(a, path + "?view=report");
     assert.equal(report.headers.get("content-type"), "application/pdf");
-    assert.ok((await report.arrayBuffer()).byteLength > 1000);
+    const reportText = Buffer.from(await report.arrayBuffer()).toString(
+      "latin1",
+    );
+    assert.ok(
+      reportText.includes("Teste de cargo") &&
+        reportText.includes("000.000.000-00"),
+    );
+    assert.equal(
+      JSON.parse(evidence.payloadOriginalUTF8).operatorName,
+      a.user.name,
+    );
     const validation = await (
       await fetch(base + "/validar/" + archive.digest)
     ).text();
@@ -167,6 +200,44 @@ test("PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria"
         { action, digest: archive.digest, ...extra },
         action === "download" ? {} : { cookie: a.cookie },
       );
+    const reviewer = await db.user.create({
+      data: {
+        name: "Revisor",
+        empresaId: a.company.id,
+        email: "revisor@example.invalid",
+        passwordHash: "synthetic",
+        role: "admin",
+      },
+    });
+    const cookie =
+      "next-auth.session-token=" +
+      (await encode({
+        secret: process.env.NEXTAUTH_SECRET,
+        token: { sub: reviewer.id, empresaId: a.company.id, role: "admin" },
+      }));
+    const reason = "Análise do documento de teste";
+    assert.equal((await access("contest", { reason })).status, 200);
+    assert.equal((await access("contest", { reason })).status, 403);
+    assert.equal((await access("cancel", { reason })).status, 403);
+    assert.equal((await access("uphold", { reason })).status, 403);
+    assert.match(
+      await (await fetch(base + "/validar/" + archive.digest)).text(),
+      /sob contestação/,
+    );
+    assert.equal(
+      (
+        await post(
+          "/api/comprovante",
+          { action: "uphold", digest: archive.digest, reason },
+          { cookie },
+        )
+      ).status,
+      200,
+    );
+    assert.doesNotMatch(
+      await (await fetch(base + "/validar/" + archive.digest)).text(),
+      /sob contestação/,
+    );
     const { pin: code } = await (await access("issue")).json();
     assert.match(code, /^\d{10}$/);
     assert.deepEqual(
@@ -189,6 +260,7 @@ test("PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria"
     const facial = {
       colaboradorId: a.employee.id,
       accept: true,
+      privacy: "BIO-10",
       version: require("../lib/acceptance.ts").localAcceptance.version,
     };
     const callFace = (payload) =>

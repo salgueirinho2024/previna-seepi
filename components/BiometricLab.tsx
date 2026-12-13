@@ -1,8 +1,10 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
-import { metrics } from "@/lib/metrics";
+import { metrics, sensitivity } from "@/lib/metrics";
 import { ScanFace } from "lucide-react";
 type Result = {
+  technical?: boolean;
+  mode?: string;
   quality: boolean;
   identity: boolean | null;
   id: string;
@@ -91,14 +93,20 @@ export default function Lab({
       const data = await res.json();
       if (!res.ok) throw Error(data.error || "Falha técnica");
       setRows((old) => [{ ...data, kind }, ...old]);
-      setMessage(data.accepted ? "Teste aceito" : "Teste recusado");
+      setMessage(
+        data.technical
+          ? data.reason
+          : data.accepted
+            ? "Teste aceito"
+            : data.reason || "Teste recusado",
+      );
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "Falha técnica");
     } finally {
       setBusy(false);
     }
   }
-  const [filters, set] = useState(["", "", "", ""]);
+  const [filters, set] = useState(["", "", "", "", ""]);
   async function command(action: string, id?: string, reason?: string) {
     const res = await fetch("/api/biometric-lab", {
       method: "POST",
@@ -118,9 +126,77 @@ export default function Lab({
       r.kind,
       r.device,
       r.invalid ? "Invalidado" : r.accepted ? "Aceito" : "Recusado",
+      r.mode || "Não informado",
     ].every((v, i) => !filters[i] || filters[i] === v),
   );
   const stats = metrics(filtered);
+  const scenarios = sensitivity(filtered);
+  async function pdfLab() {
+    const { jsPDF } = await import("jspdf");
+    const doc = new jsPDF();
+    let y = 22;
+    function line(text: string) {
+      for (const part of doc.splitTextToSize(text, 177)) {
+        if (y > 279) {
+          doc.addPage();
+          y = 20;
+        }
+        doc.text(part, 16, y);
+        y += 6;
+      }
+    }
+    doc.setFontSize(16);
+    line("Previna-Se | Relatório biométrico experimental");
+    doc.setFontSize(10);
+    y += 6;
+    line(
+      new Date().toISOString() +
+        " / " +
+        filtered.length +
+        " testes selecionados",
+    );
+    line(
+      "Rótulos do operador. Falhas técnicas, aquisições e invalidações separadas. Sem certificação.",
+    );
+    line("Distância máxima < 0,49. PAD mínimo por modelo ativo >= 0,90.");
+    for (const [label, value] of Object.entries(stats))
+      line(label + "  " + value);
+    line(
+      "Filtros (data, modalidade, dispositivo, resultado, motor) " +
+        filters.map((v) => v || "todos").join(" / "),
+    );
+    line(
+      "Simulações por motor com pontuações completas. Não alteram a decisão. Filtros e repetições podem enviesar os índices.",
+    );
+    for (const s of scenarios)
+      line(
+        Object.entries(s)
+          .map(([k, v]) => k + " " + v)
+          .join(" | "),
+      );
+    for (const r of filtered) {
+      y += 4;
+      line(
+        [
+          r.date,
+          r.mode || "Motor não informado",
+          r.kind,
+          r.device,
+          r.invalid ? "INVALIDADO" : r.reason,
+          r.ms + " ms",
+        ].join(" | "),
+      );
+      line(
+        "Distância " +
+          (r.distance ?? "-") +
+          " / V2 " +
+          (r.v2 ?? "-") +
+          " / V1SE " +
+          (r.v1 ?? "-"),
+      );
+    }
+    doc.save("laboratorio-epi.pdf");
+  }
   function download(csv: boolean) {
     const values = filtered.map((r) => [
       r.date,
@@ -139,7 +215,7 @@ export default function Lab({
             ...values.map((v) => v.join(";")),
           ].join("\n")
         : JSON.stringify(
-            { experimental: true, stats, tests: filtered },
+            { experimental: true, stats, scenarios, filters, tests: filtered },
             null,
             2,
           ),
@@ -231,7 +307,7 @@ export default function Lab({
         </div>
         <p role="status">{message}</p>
         <div className="flex flex-wrap gap-2">
-          {["Data", "Modalidade", "Dispositivo", "Resultado"].map(
+          {["Data", "Modalidade", "Dispositivo", "Resultado", "Motor PAD"].map(
             (label, i) => (
               <select
                 key={label}
@@ -255,6 +331,7 @@ export default function Lab({
                             : r.accepted
                               ? "Aceito"
                               : "Recusado",
+                          r.mode || "Não informado",
                         ][i],
                     ),
                   ),
@@ -266,6 +343,7 @@ export default function Lab({
           )}
           <button onClick={() => download(false)}>JSON</button>
           <button onClick={() => download(true)}>CSV</button>
+          <button onClick={pdfLab}>Relatório técnico PDF</button>
           <button onClick={() => window.print()}>Imprimir / PDF</button>
         </div>
       </div>

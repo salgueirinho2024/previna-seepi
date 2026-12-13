@@ -16,6 +16,7 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     url = "https://example.org";
   Object.assign(process.env, {
     NEXTAUTH_URL: url,
+    EPI_PAD_V1SE_ENABLED: "true",
     EPI_LOCAL_EMPRESA_ID: empresaId,
     EPI_SIGNATURE_SECRET: key,
     EPI_LOCAL_STORAGE_KEY: "a".repeat(64),
@@ -74,7 +75,12 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     }
     return mode === "empty"
       ? null
-      : { points, vector: Array(128).fill(mode === "other" ? 1 : 0) };
+      : {
+          light: 100,
+          pixelId: String(s),
+          points,
+          vector: Array(128).fill(mode === "other" ? 1 : 0),
+        };
   }
   for (const [path, exports] of [
     [
@@ -86,9 +92,14 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     [
       "../lib/local-pad.cjs",
       {
+        dualEnabled: () => true,
         enabled: () => true,
         prepare: async () => {},
-        assess: async () => ({ passed: true, score: 1 }),
+        assess: async () => ({
+          passed: true,
+          score: 1,
+          v1se: { score: 0.98, passed: true },
+        }),
       },
     ],
     ["../lib/prisma.ts", { prisma: db }],
@@ -107,6 +118,7 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
   const base = {
     colaboradorId: "c",
     accept: true,
+    privacy: "BIO-10",
     version: localAcceptance.version,
   };
   async function begin(extra = {}) {
@@ -172,12 +184,26 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
   e.itens[0].quantidade = 2;
   assert.equal((await post(changed)).status, 409);
   e.itens[0].quantidade = 1;
+  const stale = await begin(extra);
+  c.faceChallenge = JSON.stringify({
+    ...JSON.parse(c.faceChallenge),
+    start: Date.now() - 125000,
+  });
+  assert.equal((await post(stale)).status, 409);
   const valid = await begin(extra);
   assert.equal((await post({ ...valid, entregaId: "b" })).status, 409);
   assert.equal((await post(valid)).status, 200);
   assert.equal((await post(valid)).status, 409);
   assert.equal(JSON.parse(e.signaturePayload).faceAuth.certified, false);
   assert.ok(e.assinado && e.signatureSeal);
+  const evidence = JSON.parse(e.signaturePayload);
+  assert.equal(evidence.faceAuth.maxDistance, 0);
+  assert.equal(evidence.faceAuth.pad.frames.length, 5);
+  assert.equal(evidence.audit.privacyVersion, "BIO-10");
+  const report = require("../lib/evidence-pdf.cjs")
+    .pdf(e.signaturePayload, e.signatureDigest, url, {}, { events: [] })
+    .toString("latin1");
+  assert.ok(report.includes("0.98000") && report.includes("1.00000"));
   e.assinado = false;
   mode = "other";
   for (let i = 0; i < 5; i++)

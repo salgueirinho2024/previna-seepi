@@ -137,7 +137,8 @@ export async function GET(
         eventos,
         escopo:
           "Eventos registrados desde a implantação da auditoria. A lista não integra o hash da ficha.",
-        formato: "previna-epi-evidencia-v1",
+        signatureSeal: record.signatureSeal,
+        formato: "previna-epi-evidencia-v2",
         exportadoEm: new Date().toISOString(),
         sha256: record.signatureDigest,
         payloadOriginalUTF8: record.signaturePayload,

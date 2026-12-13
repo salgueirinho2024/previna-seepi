@@ -1,0 +1,95 @@
+V11 • PostgreSQL 17 descartável, dados sintéticos, Node 24. Lint, tipos e compilação concluídos. Extrato da execução local. As pendências abaixo correspondem ao ambiente de teste.
+✔ CA ausente ou sem número é rejeitado (0.795699ms)
+✔ Exportação exige administrador da empresa e registro íntegro (99.576348ms)
+✔ Entrega e assinatura no horário de Brasília (13.886409ms)
+✔ Virada do dia em Brasília (0.567735ms)
+✔ Provedor externo FACEIO desativado inclusive com configuração antiga (271.723061ms)
+✔ Didit exige prova de vida e comparação automáticas na mesma sessão (9.202754ms)
+✔ Didit desativado (153.505009ms)
+✔ selo válido e adulterações rejeitadas (0.960797ms)
+✔ PDF com cabeçalho, QR vetorial e xref (35.422662ms)
+✔ PIN existente mantém o formato scrypt e rejeita entradas inválidas (106.392537ms)
+✔ AES-GCM protege o Facial ID e autentica empresa, colaborador e aplicação (3.513724ms)
+✔ autenticação e esquema do webhook usam somente os campos documentados (2.448238ms)
+✔ vínculo da conferência muda com operador, entrega, CA e quantidade (0.864553ms)
+✔ Separação de aquisição, PAD e reconhecimento (1.166167ms)
+✔ Alterações no evento e no PDF invalidam selos (165.560271ms)
+✔ V2 real executa em CPU com imagem sintética, sem avaliar precisão (203.18425ms)
+✔ referência criptografada fica restrita à pessoa e à empresa (6.851171ms)
+✔ cadastro e entrega com câmera, sessão e banco simulados (391.381267ms)
+✔ crop stays inside image (0.714507ms)
+✔ class 1 logits and invalid outputs (0.340333ms)
+✔ missing hash fails closed (1.205516ms)
+✔ MiniFASNet input preserves BGR byte intensity (1.434601ms)
+✔ Confere os bytes do arquivo histórico sem certificado ou senha (0.76967ms)
+✔ TOTP RFC 6238 truncado e recusa de código fora da janela (3.844532ms)
+✔ Conferência V2 e V1SE reais no mesmo JPEG (109.134038ms)
+✔ Qualidade do rosto e métricas sem falhas técnicas (2.050469ms)
+✔ Simulação separa motores e ignora ensaios inválidos ou incompletos (0.525081ms)
+✔ 09 sem novas variáveis exige os dois modelos e confere o V1SE (39.034674ms)
+✔ Comprovante exige confirmação, envia uma vez e separa o código do e-mail (4.532408ms)
+ℹ tests 29
+ℹ suites 0
+ℹ pass 29
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 669.519445
+CPU, WASM, V2 e V1SE operacionais no executor.
+✔ PostgreSQL e HTTP • PIN local, concorrência, empresas, PDF e auditoria (2789.193618ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 2962.487437
+OK Origem HTTPS do login
+OK NEXTAUTH_SECRET
+OK EPI_SIGNATURE_SECRET
+OK EPI_LOCAL_STORAGE_KEY
+OK EPI_AUDIT_KEY
+OK Separação de chaves
+OK Antifraude duplo habilitado
+OK Dois modelos com hash verificado
+PENDENTE Configuração de e-mail
+OK Token do monitor
+OK EpiAudit
+OK EpiPdfOriginal
+OK LabTrial
+OK AttemptBucket
+OK Entrega
+OK Colaborador
+OK EpiAudit.epi_audit_guard
+OK EpiPdfOriginal.epi_original_guard
+OK Entrega.proteger_entrega_assinada
+OK EntregaItem.proteger_itens_assinados
+OK Entrega.bloquear_truncate
+OK EntregaItem.bloquear_truncate
+OK Empresas da câmera
+OK Chaves TOTP individuais
+PENDENTE 2FA obrigatório com todos os administradores provisionados
+PENDENTE Dois administradores para contestações por empresa
+✔ Login administrativo com 2FA, consumo único e revogação por rotação (238.279332ms)
+ℹ tests 1
+ℹ suites 0
+ℹ pass 1
+ℹ fail 0
+ℹ cancelled 0
+ℹ skipped 0
+ℹ todo 0
+ℹ duration_ms 345.801782
+Registros conferidos 19
+Registros conferidos 19
+Âncora alterada recusada.
+Backup age, restauração, comparação dos hashes, selos e eventos e recusa de destino ocupado aprovados.
+Cópia cifrada conferida no destino.
+CPU, WASM, V2 e V1SE operacionais no executor.
+Registros conferidos 20
+CPU, WASM, V2 e V1SE operacionais no executor.
+Registros conferidos 20
+Dois ciclos de ancoragem com rclone local aprovados.
+Original recuperado com hash e selos válidos.
+Alteração externa de comprovante detectada.

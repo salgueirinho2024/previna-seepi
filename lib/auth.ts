@@ -1,6 +1,7 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
 import { limit } from "./security";
+import { adminFactor, claimKey } from "./totp";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 
@@ -14,6 +15,7 @@ export const authOptions: NextAuthOptions = {
       name: "Credenciais",
       credentials: {
         email: { label: "E-mail", type: "email" },
+        otp: { label: "Autenticador", type: "text" },
         password: { label: "Senha", type: "password" },
       },
       async authorize(credentials) {
@@ -36,8 +38,19 @@ export const authOptions: NextAuthOptions = {
           user.passwordHash,
         );
         if (!valid) return null;
+        const factor = adminFactor(user.id, user.role);
+        if (factor) {
+          const key = claimKey(user.id, factor.secret, credentials.otp || "");
+          if (!key) return null;
+          const inserted = await prisma.attemptBucket.createMany({
+            data: [{ key, hits: 1, expires: new Date(Date.now() + 180000) }],
+            skipDuplicates: true,
+          });
+          if (!inserted.count) return null;
+        }
 
         return {
+          factorStamp: factor?.stamp,
           id: user.id,
           name: user.name,
           email: user.email,
@@ -51,6 +64,7 @@ export const authOptions: NextAuthOptions = {
   callbacks: {
     async jwt({ token, user, trigger, session }) {
       if (user) {
+        token.factorStamp = (user as any).factorStamp;
         token.role = (user as any).role;
         token.empresaId = (user as any).empresaId;
         token.empresaNome = (user as any).empresaNome;
@@ -75,6 +89,9 @@ export const authOptions: NextAuthOptions = {
         select: { role: true },
       });
       if (!active) return { ...session, user: {} } as any;
+      const factor = adminFactor(token.sub, active.role);
+      if (factor && token.factorStamp !== factor.stamp)
+        return { ...session, user: {} } as any;
       token.role = active.role;
       if (session.user) {
         (session.user as any).id = token.sub;

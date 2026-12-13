@@ -4,6 +4,15 @@ permissions:
   contents: read
 jobs:
   validar:
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: local_ci_only
+        ports:
+          - 127.0.0.1:5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres" --health-interval 5s --health-timeout 5s --health-retries 10
     runs-on: ubuntu-latest
     env:
       ONNXRUNTIME_NODE_INSTALL_CUDA: skip
@@ -22,3 +31,11 @@ jobs:
       - run: npx prisma validate
       - run: npm run typecheck
       - run: npm run build
+      - name: Testar assinaturas, auditoria, recuperação e autenticação em banco descartável
+        env:
+          DATABASE_URL: postgresql://postgres:local_ci_only@127.0.0.1:5432/postgres
+          TEST_RESTORE: 'true'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age rclone postgresql-client
+          bash tests/run-local.sh

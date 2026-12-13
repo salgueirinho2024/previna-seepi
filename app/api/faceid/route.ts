@@ -109,7 +109,7 @@ export async function POST(req: Request) {
     return fail("Use o fluxo de prova de vida da empresa.", 403);
   const user = await prisma.user.findFirst({
     where: { id: operator, empresaId },
-    select: { role: true },
+    select: { role: true, name: true },
   });
   if (!user) return fail("Sessão inválida.", 403);
 
@@ -397,6 +397,17 @@ export async function POST(req: Request) {
         ...context(req),
         unidade,
         ...snapshot,
+        cpf: c.cpf,
+        cargo: c.cargo,
+        setor: c.setorId
+          ? (
+              await tx.setor.findFirst({
+                where: { empresaId, id: c.setorId },
+                select: { nome: true },
+              })
+            )?.nome
+          : null,
+        operatorName: user.name,
         operador: operator,
         assinadoEm: assinadoEm.toISOString(),
         audit: {
@@ -438,7 +449,7 @@ export async function POST(req: Request) {
         e.id,
         faceAuth?.attempt,
       );
-      return NextResponse.json({ ok: true });
+      return NextResponse.json({ ok: true, digest: seal.signatureDigest });
     },
     { timeout: 15000 },
   );

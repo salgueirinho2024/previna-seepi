@@ -1,4 +1,5 @@
 "use client";
+import { autoReceipt } from "@/lib/auto-receipt";
 
 import { useState } from "react";
 import { acceptance } from "@/lib/acceptance";
@@ -433,7 +434,7 @@ export function FaceId({
           disabled={busy || !validPin || (!enrollment && (!accept || !review))}
           onClick={() =>
             run(async () => {
-              await request("/api/faceid", {
+              const signed = await request("/api/faceid", {
                 action: enrollment ? "enroll" : "sign",
                 colaboradorId,
                 entregaId,
@@ -443,6 +444,7 @@ export function FaceId({
                 review,
               });
               setPin("");
+              if (!enrollment && entregaId) await autoReceipt(entregaId, signed.digest);
               setMessage(
                 enrollment ? "PIN cadastrado." : "Entrega assinada por PIN.",
               );

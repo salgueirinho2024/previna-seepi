@@ -42,6 +42,9 @@ export async function POST(req: Request) {
     req.headers.get("origin") !== new URL(process.env.NEXTAUTH_URL).origin
   )
     return reply({ error: "Acesso restrito" }, 403);
+  let kind: string | undefined,
+    stage = "preparo";
+  const begun = Date.now();
   try {
     if (
       !req.headers.get("content-type")?.startsWith("application/json") ||
@@ -113,13 +116,16 @@ export async function POST(req: Request) {
       !/^[a-f0-9]{64}$/i.test(key)
     )
       return reply({ error: "Cadastro local indisponível" }, 409);
+    kind = parsed.data.kind;
     const pad = await import("@/lib/local-pad.cjs");
-    if (!pad.enabled())
+    if (!pad.dualEnabled())
       return reply(
         { error: "Ative o MiniFASNet no ambiente de homologação" },
         409,
       );
+    stage = "carregamento PAD";
     await pad.prepare();
+    stage = "leitura da referência";
     const reference = decrypt(
       c.faceTemplate,
       Buffer.from(key, "hex"),
@@ -132,9 +138,14 @@ export async function POST(req: Request) {
       v1: number[] = [];
     let reason = "";
     for (const frame of frames) {
+      stage = "análise facial";
       const face = await analyze(frame);
       if (!face) {
         reason = "Não foi detectado exatamente um rosto";
+        break;
+      }
+      if (face.problem) {
+        reason = face.problem;
         break;
       }
       if (face.light < 42 || face.light > 220) {
@@ -150,6 +161,7 @@ export async function POST(req: Request) {
           ...face.vector.map((x: number, i: number) => x - reference[i]),
         ),
       );
+      stage = "inferência PAD";
       const result = await pad.assess(frame, face.box);
       v2.push(result.score);
       if (result.v1se) v1.push(result.v1se.score);
@@ -159,6 +171,7 @@ export async function POST(req: Request) {
     const identity = distance === null ? null : distance < 0.49;
     const antifraud = quality ? [...v2, ...v1].every((x) => x >= 0.9) : null;
     const result = {
+      mode: v1.length ? "V2 + V1SE" : "V2",
       quality,
       distance,
       identity,
@@ -187,6 +200,38 @@ export async function POST(req: Request) {
     });
     return reply({ ...result, id: row.id, device, date: row.created });
   } catch {
-    return reply({ error: "Falha técnica. Teste inconclusivo." }, 503);
+    if (kind) {
+      const result = {
+        technical: true,
+        accepted: false,
+        quality: false,
+        reason: "Falha técnica em " + stage,
+        identity: null,
+        distance: null,
+        antifraud: null,
+        v1: null,
+        v2: null,
+        ms: Date.now() - begun,
+      };
+      const row = await prisma.labTrial
+        .create({
+          data: {
+            empresaId,
+            operador: id,
+            kind,
+            device: "Indeterminado",
+            result,
+          },
+        })
+        .catch(() => null);
+      if (row)
+        return reply({
+          ...result,
+          id: row.id,
+          device: row.device,
+          date: row.created,
+        });
+    }
+    return reply({ error: "Falha técnica. Teste sem registro." }, 503);
   }
 }

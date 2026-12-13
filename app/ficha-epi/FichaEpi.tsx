@@ -66,6 +66,20 @@ export default async function FichaEpi({
         evento: "DOCUMENTO_CANCELADO",
       },
     }));
+  const pending =
+    entregaId &&
+    !canceled &&
+    (
+      await prisma.epiAudit.findFirst({
+        where: {
+          empresaId: session.user.empresaId,
+          entregaId,
+          evento: { in: ["CONTESTACAO_ABERTA", "CONTESTACAO_MANTIDA"] },
+        },
+        orderBy: { id: "desc" },
+        select: { evento: true },
+      })
+    )?.evento === "CONTESTACAO_ABERTA";
   const missingCA =
     entrega?.itens.filter((i) => !hasCA(i.item.ca)).map((i) => i.item.nome) ??
     [];
@@ -317,6 +331,16 @@ export default async function FichaEpi({
               Baixar evidências da assinatura (JSON)
             </a>
           )}
+        {entregaId && entrega && !entrega.assinado && session.user.role === "admin" &&
+          process.env.EPI_MAIL_URL?.startsWith("https://") && process.env.EPI_MAIL_TOKEN &&
+          process.env.EPI_MAIL_FROM && (
+          <section className="card space-y-2 print:hidden">
+            <label className="block">E-mail do colaborador (opcional)
+              <input id={"receipt-email-" + entregaId} className="input" type="email" autoComplete="off" maxLength={254} />
+            </label>
+            <label><input id={"receipt-confirm-" + entregaId} type="checkbox" /> Conferi o destinatário e quero enviar o link automaticamente após assinar. Entregarei o código em separado.</label>
+          </section>
+        )}
         {canceled ? (
           <p role="alert">
             Documento cancelado. Original preservado para auditoria.
@@ -325,7 +349,11 @@ export default async function FichaEpi({
           entrega?.signatureDigest &&
           entrega.pdfOriginal &&
           session.user.role === "admin" && (
-            <ReceiptAccess admin digest={entrega.signatureDigest} />
+            <ReceiptAccess
+              admin
+              pending={!!pending}
+              digest={entrega.signatureDigest}
+            />
           )
         )}
         {entregaId &&

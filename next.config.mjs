@@ -38,6 +38,12 @@ const nextConfig = {
       "./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm",
       "./node_modules/@vladmandic/face-api/model/{tiny_face_detector,face_landmark_68,face_recognition}_model*",
     ],
+    "/api/saude-biometria": [
+      "./models/minifasnet-*.onnx",
+      "./node_modules/onnxruntime-node/bin/napi-v3/linux/x64/**",
+      "./node_modules/@tensorflow/tfjs-backend-wasm/dist/*.wasm",
+      "./node_modules/@vladmandic/face-api/model/{tiny_face_detector,face_landmark_68,face_recognition}_model*",
+    ],
     "/api/local-face": [
       "./models/minifasnet-*.onnx",
       "./node_modules/onnxruntime-node/bin/napi-v3/linux/x64/**",

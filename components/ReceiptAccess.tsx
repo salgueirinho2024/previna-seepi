@@ -3,9 +3,11 @@ import { useState } from "react";
 export default function ReceiptAccess({
   digest,
   admin = false,
+  pending = false,
 }: {
   digest: string;
   admin?: boolean;
+  pending?: boolean;
 }) {
   const [msg, set] = useState(""),
     [busy, wait] = useState(false);
@@ -26,7 +28,7 @@ export default function ReceiptAccess({
         );
         return;
       }
-      if (action === "cancel") {
+      if (["cancel", "contest", "uphold"].includes(action)) {
         location.reload();
         return;
       }
@@ -99,6 +101,31 @@ export default function ReceiptAccess({
           >
             Compartilhar apenas o link pelo WhatsApp
           </button>
+          <details>
+            <summary>
+              {pending ? "Contestação em análise" : "Registrar contestação"}
+            </summary>
+            <p>
+              {pending
+                ? "Outro administrador deve decidir entre manter e cancelar o documento."
+                : "Confirme a identidade do solicitante. Não inclua dados pessoais no motivo."}
+            </p>
+            <button
+              type="button"
+              disabled={busy}
+              onClick={() => {
+                const reason = prompt(
+                  pending
+                    ? "Fundamento da decisão de manter o documento (8 a 200 caracteres)"
+                    : "Motivo da contestação (8 a 200 caracteres)",
+                );
+                if (reason && reason.trim().length >= 8 && reason.length <= 200)
+                  void submit(pending ? "uphold" : "contest", { reason });
+              }}
+            >
+              {pending ? "Manter documento após revisão" : "Abrir contestação"}
+            </button>
+          </details>
           <details>
             <summary>Cancelar documento</summary>
             <p>

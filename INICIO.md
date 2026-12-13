@@ -1,3 +1,7 @@
+> Para atualizar da versão 09, siga somente LEIA-PRIMEIRO.md. Os guias anteriores são históricos.
+
+> O motor biométrico continua na versão 10.
+
 # Previna-Se EPI · 13 de dezembro de 2026
 
 **Versão para homologação supervisionada. Comercialização biométrica pendente.** Esta página substitui instruções de etapas anteriores. Não houve publicação nem uso de dados do banco do cliente.
@@ -44,7 +48,7 @@ O SQL histórico de nome faceio só mantém a estrutura. O serviço está desati
 - DATABASE_URL aponta ao PostgreSQL de cada ambiente. NEXTAUTH_URL é a origem exata HTTPS sem barra final, inclusive no Preview, ou http://localhost:3000 em desenvolvimento. NEXTAUTH_SECRET assina sessões.
 - EPI_SIGNATURE_SECRET mantém os selos e requer pelo menos 32 caracteres. EPI_AUDIT_KEY exige 64 caracteres hexadecimais independentes. Sem ela o login e as novas operações protegidas ficam indisponíveis. Gere cada segredo novo separadamente com `openssl rand -hex 32`. Não substitua segredos históricos.
 - EPI_LOCAL_EMPRESA_ID contém IDs autorizados separados por vírgula. Vazio desativa o facial. EPI_LOCAL_STORAGE_KEY tem 64 caracteres hexadecimais. EPI_LOCAL_PREVIOUS_KEY é opcional para leitura durante rotação. EPI_LOCAL_PAD_ENABLED=true exige o V2 e EPI_LOCAL_PAD_SHA256 conforme .env.example. Modelo ausente ou hash divergente bloqueia o fluxo facial.
-- EPI_PAD_V1SE_ENABLED=false enquanto não houver pesos validados em models/minifasnet-v1se.onnx e EPI_PAD_V1SE_SHA256 confiável. EPI_BIOMETRIC_LAB_ENABLED=true só em testes supervisionados. SEED_PASSWORD apenas para seed sintético, nunca rodar seed em produção.
+- EPI_PAD_V1SE_ENABLED=true com o arquivo distribuído e EPI_PAD_V1SE_SHA256 de .env.example. EPI_BIOMETRIC_LAB_ENABLED=true só em testes supervisionados. SEED_PASSWORD apenas para seed sintético, nunca rodar seed em produção.
 - EPI_MAIL_URL opcional é uma API HTTPS autorizada de envio por POST JSON com from, to em lista, subject, text e cabeçalho Bearer EPI_MAIL_TOKEN. EPI_MAIL_FROM é o remetente verificado. A resposta HTTP 2xx significa aceitação, sem confirmar entrega. Sem configuração use o link manual. Não há uso de fornecedores biométricos pagos. Não exponha segredos em NEXT_PUBLIC.
 - BACKUP_DATABASE_URL, AGE_RECIPIENT, RESTORE_EMPTY_URL e AGE_IDENTITY_FILE são exclusivos da máquina de manutenção. EPI_INTEGRATION_TEST é definido pelo teste local.
 

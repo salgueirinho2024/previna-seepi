@@ -1,4 +1,5 @@
 "use client";
+import { autoReceipt } from "@/lib/auto-receipt";
 import { useEffect, useRef, useState } from "react";
 import { localAcceptance as terms } from "@/lib/acceptance";
 import { matches, poses, Pose } from "@/lib/local-motion";
@@ -50,6 +51,7 @@ export function LocalFace({
   const [busy, setBusy] = useState(false),
     [sending, setSending] = useState(false),
     [msg, setMsg] = useState(""),
+    [aware, setAware] = useState(false),
     [accepted, setAccepted] = useState(false);
   function stop() {
     setPoints([]);
@@ -104,7 +106,12 @@ export function LocalFace({
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error("Use HTTPS e permita o acesso à câmera.");
       setMsg("Validando ficha e iniciando sessão…");
-      const consent = { accept: true, version: terms.version };
+      if (!aware || !accepted) return;
+      const consent = {
+        privacy: terms.privacyVersion,
+        accept: true,
+        version: terms.version,
+      };
       const { steps, nonce }: { steps: Pose[]; nonce: string } = await post({
         action: "start",
         ...consent,
@@ -123,6 +130,17 @@ export function LocalFace({
         return;
       }
       stream.current = media;
+      const track = media.getVideoTracks()[0];
+      if (
+        !track ||
+        track.readyState !== "live" ||
+        track.getSettings().displaySurface ||
+        /virtual|obs camera|manycam|snap camera/i.test(track.label)
+      ) {
+        throw Error(
+          "Use a câmera física do dispositivo ou escolha PIN ou papel.",
+        );
+      }
       const v = video.current!;
       v.srcObject = media;
       await v.play();
@@ -189,6 +207,24 @@ export function LocalFace({
                 )
               : [],
           );
+          if (faces.length === 1) {
+            const b = faces[0].detection.box;
+            if (
+              b.width > 290 ||
+              b.height > 306 ||
+              b.x < 3 ||
+              b.y < 3 ||
+              b.x + b.width > 317 ||
+              b.y + b.height > 317
+            ) {
+              hits = 0;
+              setMsg(
+                "Afaste um pouco a câmera. Mantenha o rosto inteiro no quadro.",
+              );
+              await new Promise((r) => setTimeout(r, 300));
+              continue;
+            }
+          }
           hits =
             faces.length === 1 &&
             matches(faces[0].landmarks.positions, pose, true)
@@ -206,7 +242,11 @@ export function LocalFace({
             );
             await new Promise((r) => setTimeout(r, 500));
           } else if (faces.length !== 1) {
-            setMsg("Aproxime-se e mantenha apenas um rosto no quadro.");
+            setMsg(
+              faces.length > 1
+                ? "Há várias pessoas na imagem. Mantenha somente um rosto no quadro."
+                : "Centralize seu rosto e olhe para a câmera.",
+            );
             await new Promise((r) => setTimeout(r, 450));
           }
         }
@@ -224,6 +264,7 @@ export function LocalFace({
       });
       if (n !== run.current) return;
       if (entregaId && result.verification?.signatureRecorded === true) {
+        await autoReceipt(entregaId, result.digest);
         setVerification(result.verification);
         setMsg("Assinatura registrada com sucesso.");
       } else {
@@ -244,6 +285,7 @@ export function LocalFace({
         setBusy(false);
         setSending(false);
         setAccepted(false);
+        setAware(false);
       }
     }
   }
@@ -274,6 +316,24 @@ export function LocalFace({
       ) : (
         <>
           <p className="text-sm">{terms.notice}</p>
+          <label className="block">
+            <input
+              type="checkbox"
+              checked={aware}
+              disabled={busy}
+              onChange={(e) => setAware(e.target.checked)}
+            />{" "}
+            Li o{" "}
+            <a
+              href="/privacidade"
+              target="_blank"
+              rel="noreferrer"
+              className="underline"
+            >
+              aviso de privacidade biométrica
+            </a>{" "}
+            e conheço as alternativas de assinatura.
+          </label>
           <label className="block">
             <input
               type="checkbox"
@@ -435,6 +495,7 @@ export function LocalFace({
                     stop();
                     setBusy(false);
                     setAccepted(false);
+                    setAware(false);
                     setMsg("Captura cancelada.");
                   }}
                 >
@@ -451,7 +512,7 @@ export function LocalFace({
             <button
               type="button"
               className="btn-primary"
-              disabled={!accepted}
+              disabled={!accepted || !aware}
               onClick={() => start()}
             >
               {entregaId ? "Assinar esta entrega" : "Cadastrar rosto"}
@@ -466,6 +527,7 @@ export function LocalFace({
                   stop();
                   setBusy(false);
                   setAccepted(false);
+                  setAware(false);
                   setMsg("Captura cancelada.");
                 }}
               >

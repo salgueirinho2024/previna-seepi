@@ -1,0 +1,23 @@
+name: Saúde do motor facial
+on:
+  schedule:
+    - cron: '8,38 * * * *'
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verificar:
+    if: vars.EPI_MONITOR_ENABLED == 'true' && github.ref_name == github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    environment: epi-controle
+    timeout-minutes: 3
+    steps:
+      - env:
+          URL: ${{ secrets.EPI_MONITOR_URL }}
+          TOKEN: ${{ secrets.EPI_MONITOR_TOKEN }}
+        run: |
+          set -eo pipefail
+          curl --fail --proto '=https' --max-time 45 -X POST -H "Authorization: Bearer $TOKEN" "$URL" | jq -e '.ok == true'
+      - if: failure()
+        env:
+          ALERT_URL: ${{ secrets.ALERT_URL }}
+        run: curl --fail --proto '=https' --max-time 10 -H 'Content-Type:application/json' -d '{"text":"Previna-Se EPI • autoteste indisponível. Conferir serviço e oferecer PIN ou papel."}' "$ALERT_URL"

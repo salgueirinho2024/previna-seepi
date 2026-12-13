@@ -11,7 +11,7 @@ export const runtime = "nodejs";
 const schema = z
   .object({
     digest: z.string().regex(/^[0-9a-f]{64}$/),
-    action: z.enum(["issue", "download", "cancel"]),
+    action: z.enum(["issue", "download", "cancel", "contest", "uphold"]),
     code: z
       .string()
       .regex(/^\d{10}$/)
@@ -91,10 +91,57 @@ export async function POST(req: Request) {
       })
     )
       return false;
+    if (
+      user &&
+      !(await tx.user.findFirst({
+        where: { id: user.id, empresaId, role: "admin" },
+        select: { id: true },
+      }))
+    )
+      return false;
+    const review = await tx.epiAudit.findFirst({
+      where: {
+        empresaId,
+        entregaId,
+        evento: { in: ["CONTESTACAO_ABERTA", "CONTESTACAO_MANTIDA"] },
+      },
+      orderBy: { id: "desc" },
+    });
+    const pending = review?.evento === "CONTESTACAO_ABERTA";
+    if (action === "contest") {
+      if (!reason || pending) return false;
+      await audit(tx, {
+        data: { ...log, evento: "CONTESTACAO_ABERTA", motivo: reason },
+      });
+      return true;
+    }
+    if (
+      (action === "uphold" || action === "cancel") &&
+      pending &&
+      review?.operador === user?.id
+    )
+      return false;
+    if (action === "uphold") {
+      if (!reason || !pending) return false;
+      await audit(tx, {
+        data: {
+          ...log,
+          evento: "CONTESTACAO_MANTIDA",
+          motivo: reason,
+          tentativa: String(review.id),
+        },
+      });
+      return true;
+    }
     if (action === "cancel") {
       if (!reason) return false;
       await audit(tx, {
-        data: { ...log, evento: "DOCUMENTO_CANCELADO", motivo: reason },
+        data: {
+          ...log,
+          evento: "DOCUMENTO_CANCELADO",
+          motivo: reason,
+          tentativa: pending ? String(review.id) : null,
+        },
       });
     } else if (action === "issue") {
       await tx.attemptBucket.create({
@@ -155,8 +202,18 @@ export async function POST(req: Request) {
       ).ok;
     } catch {}
   }
+  if (action === "issue" && email) {
+    await prisma.$transaction((tx) =>
+      audit(tx, {
+        data: {
+          ...log,
+          evento: sent ? "EMAIL_ACEITO_PELO_SERVICO" : "EMAIL_NAO_ENVIADO",
+        },
+      }),
+    );
+  }
   return Response.json(
-    { pin, sent },
+    { pin: action === "issue" ? pin : undefined, sent },
     { headers: { "Cache-Control": "no-store" } },
   );
 }

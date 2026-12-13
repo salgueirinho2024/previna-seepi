@@ -22,6 +22,7 @@ const input = z
     entregaId: id.optional(),
     review: z.string().length(64).optional(),
     accept: z.literal(true).optional(),
+    privacy: z.literal(localAcceptance.privacyVersion).optional(),
     version: z.literal(localAcceptance.version).optional(),
     reason: z.string().trim().min(10).max(500).optional(),
     nonce: z.string().length(64).optional(),
@@ -89,7 +90,7 @@ export async function POST(req: Request) {
       aad = JSON.stringify(scope);
     const user = await prisma.user.findFirst({
       where: { id: operador, empresaId },
-      select: { role: true },
+      select: { role: true, name: true },
     });
     if (!user || ((!entregaId || action === "revoke") && user.role !== "admin"))
       return deny("Acesso restrito.", 403);
@@ -113,6 +114,12 @@ export async function POST(req: Request) {
       if (!template || entregaId || !reason)
         return deny("Informe o motivo da remoção.");
       return await prisma.$transaction(async (tx) => {
+        if (
+          !(await tx.user.findFirst({
+            where: { id: operador, empresaId, role: "admin" },
+          }))
+        )
+          return deny("Acesso restrito.", 403);
         const changed = await tx.colaborador.updateMany({
           where: { ...where, faceTemplate: template },
           data: { faceTemplate: null, faceChallenge: null },
@@ -133,7 +140,7 @@ export async function POST(req: Request) {
       return deny(
         "Cadastro facial ou modalidade de entrega divergente. Atualize a página.",
       );
-    if (!accept || !version)
+    if (!accept || !version || !parsed.data.privacy)
       return deny("Confirme o termo de aceite antes de continuar.");
     const binding = hash(
       JSON.stringify([log, version, review, c.nome, c.matricula, template]),
@@ -175,12 +182,12 @@ export async function POST(req: Request) {
           );
       }
       const previous = JSON.parse(c.faceChallenge || "null");
-      if (previous?.local === 7 && Date.now() - previous.start < 8000)
+      if (previous?.local === 10 && Date.now() - previous.start < 8000)
         return deny("Aguarde oito segundos para tentar novamente.");
       const token = randomBytes(32).toString("hex"),
         tentativa = hash(token);
       const pad = await import("@/lib/local-pad.cjs");
-      if (!pad.enabled())
+      if (!pad.dualEnabled())
         return deny("Antifraude indisponível. Use PIN ou papel.", 503);
       if (pad.enabled()) {
         try {
@@ -191,7 +198,7 @@ export async function POST(req: Request) {
       }
       const steps: Pose[] = ["center", "center", "center", "center", "center"];
       const faceChallenge = JSON.stringify({
-        local: 7,
+        local: 10,
         binding,
         tentativa,
         steps,
@@ -212,7 +219,8 @@ export async function POST(req: Request) {
           data: {
             ...log,
             evento: "LOCAL_INICIO",
-            motivo: "Ciência " + version,
+            motivo:
+              "Ciência " + localAcceptance.privacyVersion + " / " + version,
             tentativa,
           },
         });
@@ -223,7 +231,7 @@ export async function POST(req: Request) {
     const a = JSON.parse(c.faceChallenge),
       tentativa = hash(nonce);
     if (
-      a?.local !== 7 ||
+      a?.local !== 10 ||
       !Array.isArray(a.steps) ||
       a.steps.length !== 5 ||
       a.steps.some((step: unknown) => step !== "center") ||
@@ -283,19 +291,19 @@ export async function POST(req: Request) {
     );
     if (new Set(tokens).size !== 5) return await refuse("Capturas repetidas.");
     const fresh = await prisma.attemptBucket.createMany({
-      data: tokens
-        .sort()
-        .map((key) => ({
-          key,
-          hits: 1,
-          expires: new Date(Date.now() + 86400000),
-        })),
+      data: tokens.sort().map((key) => ({
+        key,
+        hits: 1,
+        expires: new Date(Date.now() + 86400000),
+      })),
       skipDuplicates: true,
     });
     if (fresh.count !== 5) return await refuse("Captura já utilizada.");
     const { analyze } = await import("@/lib/local-inference.cjs");
     const reference = template ? decrypt(template, key, aad) : null;
-    const vectors: number[][] = [];
+    const vectors: number[][] = [],
+      distances: number[] = [],
+      pixels = new Set<string>();
     const pad = await import("@/lib/local-pad.cjs");
     if (!pad.enabled() || Boolean(a.padRequired) !== pad.enabled())
       return deny("Configuração alterada. Reabra a ficha.");
@@ -308,6 +316,16 @@ export async function POST(req: Request) {
         return await refuse(
           step +
             "Não foi possível detectar um único rosto. Centralize o rosto e evite luz atrás de você.",
+        );
+      if (face.problem) return await refuse(step + face.problem);
+      if (!face.pixelId || pixels.has(face.pixelId))
+        return await refuse("Quadros idênticos. Confira a câmera.");
+      pixels.add(face.pixelId);
+      if (reference)
+        distances.push(
+          Math.hypot(
+            ...face.vector.map((x: number, j: number) => x - reference[j]),
+          ),
         );
       if (face.light < 42 || face.light > 220)
         return await refuse("Ajuste a iluminação frontal.");
@@ -323,11 +341,13 @@ export async function POST(req: Request) {
               ? "A comparação com o cadastro não foi confirmada. Confira o colaborador selecionado."
               : "A comparação com a primeira imagem falhou. Mantenha a mesma distância da câmera."),
         );
-      if (!pad.enabled())
+      if (!pad.dualEnabled())
         return deny("Antifraude indisponível. Use PIN ou papel.", 503);
       if (pad.enabled()) {
         try {
           const result = await pad.assess(frames[i], face.box);
+          if (!result.v1se)
+            return deny("V1SE indisponível. Use PIN ou papel.", 503);
           if (!result.passed)
             return await refuse(
               "Captura não aprovada pela análise antifraude.",
@@ -339,12 +359,24 @@ export async function POST(req: Request) {
       }
       vectors.push(face.vector);
     }
+    const claimedPixels = await prisma.attemptBucket.createMany({
+      data: [...pixels]
+        .sort()
+        .map((id) => ({
+          key: hash(JSON.stringify(["pixels", empresaId, id])),
+          hits: 1,
+          expires: new Date(Date.now() + 86400000),
+        })),
+      skipDuplicates: true,
+    });
+    if (claimedPixels.count !== 5)
+      return await refuse("Imagem já utilizada. Faça nova captura.");
     return await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT id FROM "Empresa" WHERE id=${empresaId} FOR UPDATE`;
       await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
       const active = await tx.user.findFirst({
         where: { id: operador, empresaId },
-        select: { role: true },
+        select: { role: true, name: true },
       });
       const person = await tx.colaborador.findFirst({
         where: {
@@ -363,6 +395,7 @@ export async function POST(req: Request) {
         Date.now() - a.start > 120000
       )
         return deny();
+      let digest: string | undefined;
       if (entregaId) {
         await tx.$queryRaw`SELECT id FROM "Entrega" WHERE id=${entregaId} AND "empresaId"=${empresaId} FOR UPDATE`;
         const e = await tx.entrega.findFirst({
@@ -401,14 +434,27 @@ export async function POST(req: Request) {
           ...context(req),
           unidade,
           ...snap,
+          cpf: person.cpf,
+          cargo: person.cargo,
+          setor: person.setorId
+            ? (
+                await tx.setor.findFirst({
+                  where: { empresaId, id: person.setorId },
+                  select: { nome: true },
+                })
+              )?.nome
+            : null,
+          operatorName: active.name,
           operador,
           assinadoEm: assinadoEm.toISOString(),
           method: "LOCAL",
           audit: {
             accepted: true,
             termVersion: version,
+            privacyVersion: localAcceptance.privacyVersion,
+            privacyAcknowledged: true,
             reviewedDigest: review,
-            channel: "LOCAL_SERVER_09",
+            channel: "LOCAL_SERVER_10",
             liveness:
               padResults.length === 5
                 ? "experimental_pad_passed"
@@ -420,6 +466,9 @@ export async function POST(req: Request) {
             movements: [],
             captureMode: "frontal_multiframe",
             match: true,
+            distances,
+            maxDistance: Math.max(...distances),
+            distanceThreshold: 0.49,
             certified: false,
             pad:
               padResults.length === 5
@@ -444,11 +493,8 @@ export async function POST(req: Request) {
             ...sealSignature(signaturePayload, secret),
           },
         });
-        await archivePdf(
-          tx,
-          signaturePayload,
-          sealSignature(signaturePayload, secret).signatureDigest,
-        );
+        digest = sealSignature(signaturePayload, secret).signatureDigest;
+        await archivePdf(tx, signaturePayload, digest);
       } else {
         const avg = vectors[0].map(
           (x, i) => (x + vectors[2][i] + vectors[4][i]) / 3,
@@ -494,6 +540,7 @@ export async function POST(req: Request) {
       });
       return reply({
         ok: true,
+        digest,
         verification: {
           faceDetected: vectors.length === 5,
           biometricMatch: Boolean(

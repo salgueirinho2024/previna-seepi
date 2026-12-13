@@ -72,6 +72,21 @@ export default async function Validar({
       },
     });
   }
+  const pending =
+    valid &&
+    record &&
+    !canceled &&
+    (
+      await prisma.epiAudit.findFirst({
+        where: {
+          empresaId: record.empresaId,
+          entregaId: record.id,
+          evento: { in: ["CONTESTACAO_ABERTA", "CONTESTACAO_MANTIDA"] },
+        },
+        orderBy: { id: "desc" },
+        select: { evento: true },
+      })
+    )?.evento === "CONTESTACAO_ABERTA";
   const a = record && record.pdfOriginal;
   const sha =
     valid &&
@@ -93,6 +108,11 @@ export default async function Validar({
             ? "Registro eletrônico localizado com selo íntegro."
             : "Registro indisponível ou inválido."}
       </p>
+      {pending && (
+        <p role="status">
+          Documento sob contestação. Aguarde a revisão da empresa.
+        </p>
+      )}
       {valid && original.method === "LOCAL" && (
         <p>Comparação facial experimental sem certificação.</p>
       )}
