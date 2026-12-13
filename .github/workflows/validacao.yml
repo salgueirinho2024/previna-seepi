@@ -6,6 +6,7 @@ jobs:
   validar:
     runs-on: ubuntu-latest
     env:
+      ONNXRUNTIME_NODE_INSTALL_CUDA: skip
       DATABASE_URL: postgresql://teste:teste@localhost:5432/teste
       NEXTAUTH_URL: http://localhost:3000
       NEXTAUTH_SECRET: chave-exclusiva-de-compilacao-sem-uso-em-producao
@@ -17,6 +18,7 @@ jobs:
           node-version: '24'
       - run: npm ci --no-audit --no-fund
       - run: npm test
+      - run: npm run lint
       - run: npx prisma validate
       - run: npm run typecheck
       - run: npm run build

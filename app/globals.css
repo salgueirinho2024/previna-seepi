@@ -101,3 +101,13 @@ body {
 ::-webkit-scrollbar-track {
   background-color: transparent;
 }
+.lab select,.lab button{background:#203344;color:white;border-radius:.75rem;padding:.65rem}
+.lab button:hover{background:#086e5c}
+@media screen {
+.card{box-shadow:0 8px 30px #063c3210;background:rgb(var(--surface)/.93);backdrop-filter:blur(14px)}
+:focus-visible{outline:3px solid #0daf88;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+button,.btn-primary,.btn-secondary{transition:transform .18s,box-shadow .18s}
+button:enabled:hover,.btn-primary:hover{transform:translateY(-1px);box-shadow:0 6px 16px #00794b22}
+}}
+@media print{.lab,.lab *{color:black!important;background:white!important}}

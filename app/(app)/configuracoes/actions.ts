@@ -1,6 +1,8 @@
 "use server";
 
 import { z } from "zod";
+import { validCnpj } from "@/lib/cnpj";
+import { audit } from "@/lib/security";
 import bcrypt from "bcryptjs";
 import { revalidatePath } from "next/cache";
 import { prisma } from "@/lib/prisma";
@@ -17,18 +19,36 @@ export type ConfiguracoesFormState = { error?: string; success?: boolean };
 
 export async function updateConfiguracoes(
   _prev: ConfiguracoesFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<ConfiguracoesFormState> {
   const session = await requireSession();
 
+  if (session.user.role !== "admin")
+    return { error: "Somente administradores." };
   const parsed = schema.safeParse({
     diasAvisoTroca: formData.get("diasAvisoTroca"),
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
 
-  await prisma.empresa.update({
-    where: { id: session.user.empresaId },
-    data: { diasAvisoTroca: parsed.data.diasAvisoTroca },
+  const cnpj = String(formData.get("cnpj") || "").trim();
+  if (cnpj && !validCnpj(cnpj)) return { error: "CNPJ inválido" };
+  await prisma.$transaction(async (tx) => {
+    await tx.empresa.update({
+      where: { id: session.user.empresaId },
+      data: {
+        diasAvisoTroca: parsed.data.diasAvisoTroca,
+        ...(cnpj ? { cnpj } : {}),
+      },
+    });
+    await audit(tx, {
+      data: {
+        empresaId: session.user.empresaId,
+        operador: session.user.id,
+        colaboradorId: "EMPRESA",
+        evento: "CONFIGURACAO_EMPRESA",
+      },
+    });
   });
 
   revalidatePath("/configuracoes");
@@ -45,14 +65,23 @@ const accountSchema = z
     newPassword: z.string().optional(),
     confirmPassword: z.string().optional(),
   })
-  .refine((data) => !data.newPassword || data.newPassword.length >= 6, {
-    message: "A nova senha deve ter ao menos 6 caracteres",
-    path: ["newPassword"],
-  })
-  .refine((data) => !data.newPassword || data.newPassword === data.confirmPassword, {
-    message: "A confirmação de senha não confere",
-    path: ["confirmPassword"],
-  })
+  .refine(
+    (data) =>
+      !data.newPassword ||
+      (data.newPassword.length >= 12 &&
+        Buffer.byteLength(data.newPassword) <= 72),
+    {
+      message: "A nova senha deve ter ao menos 12 caracteres e até 72 bytes",
+      path: ["newPassword"],
+    },
+  )
+  .refine(
+    (data) => !data.newPassword || data.newPassword === data.confirmPassword,
+    {
+      message: "A confirmação de senha não confere",
+      path: ["confirmPassword"],
+    },
+  )
   .refine((data) => !data.newPassword || !!data.currentPassword, {
     message: "Informe sua senha atual para definir uma nova senha",
     path: ["currentPassword"],
@@ -67,7 +96,7 @@ export type AccountFormState = {
 
 export async function updateAccount(
   _prev: AccountFormState,
-  formData: FormData
+  formData: FormData,
 ): Promise<AccountFormState> {
   const session = await requireSession();
 
@@ -79,21 +108,32 @@ export async function updateAccount(
     newPassword: formData.get("newPassword") || undefined,
     confirmPassword: formData.get("confirmPassword") || undefined,
   });
-  if (!parsed.success) return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
+  if (!parsed.success)
+    return { error: parsed.error.issues[0]?.message ?? "Dados inválidos" };
 
-  const { name, email, removeImage, currentPassword, newPassword } = parsed.data;
+  const { name, email, removeImage, currentPassword, newPassword } =
+    parsed.data;
 
-  const user = await prisma.user.findUniqueOrThrow({ where: { id: session.user.id } });
+  const user = await prisma.user.findUniqueOrThrow({
+    where: { id: session.user.id },
+  });
 
   const emailNormalized = email.toLowerCase().trim();
   if (emailNormalized !== user.email) {
-    const existing = await prisma.user.findUnique({ where: { email: emailNormalized } });
+    if (!(await bcrypt.compare(currentPassword ?? "", user.passwordHash)))
+      return { error: "Informe a senha atual para trocar o e-mail." };
+    const existing = await prisma.user.findUnique({
+      where: { email: emailNormalized },
+    });
     if (existing) return { error: "Já existe uma conta com esse e-mail." };
   }
 
   let passwordHash: string | undefined;
   if (newPassword) {
-    const valid = await bcrypt.compare(currentPassword ?? "", user.passwordHash);
+    const valid = await bcrypt.compare(
+      currentPassword ?? "",
+      user.passwordHash,
+    );
     if (!valid) return { error: "Senha atual incorreta." };
     passwordHash = await bcrypt.hash(newPassword, 10);
   }

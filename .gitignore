@@ -6,3 +6,7 @@ node_modules
 .DS_Store
 
 *.tsbuildinfo
+
+.env.*
+!.env.example
+public/face-local/

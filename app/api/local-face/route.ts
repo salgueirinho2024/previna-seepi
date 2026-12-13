@@ -1,3 +1,5 @@
+import { archivePdf, context } from "@/lib/archive";
+import { audit, recordEvent, limit } from "@/lib/security";
 import { getServerSession } from "next-auth";
 import { randomBytes, createHash } from "node:crypto";
 import { z } from "zod";
@@ -65,6 +67,8 @@ export async function POST(req: Request) {
   const raw = await req.text();
   if (raw.length > 720000) return deny("Imagens muito grandes.", 413);
   try {
+    if (!(await limit("face:" + empresaId + ":" + operador, 50)))
+      return deny("Aguarde 15 minutos.", 429);
     const parsed = input.safeParse(JSON.parse(raw));
     if (!parsed.success) return deny("Dados inválidos.", 400);
     const {
@@ -106,22 +110,31 @@ export async function POST(req: Request) {
     if (template && !template.startsWith("local7:"))
       return deny("Há um cadastro antigo. Solicite revisão ao administrador.");
     if (action === "revoke") {
-      if (!template || entregaId || !reason) return deny("Informe o motivo da remoção.");
+      if (!template || entregaId || !reason)
+        return deny("Informe o motivo da remoção.");
       return await prisma.$transaction(async (tx) => {
         const changed = await tx.colaborador.updateMany({
           where: { ...where, faceTemplate: template },
           data: { faceTemplate: null, faceChallenge: null },
         });
         if (!changed.count) return deny();
-        await tx.epiAudit.create({
+        await audit(tx, {
           data: { ...log, evento: "LOCAL_REMOVIDA", motivo: reason },
         });
         return reply({ ok: true });
       });
     }
-    if (c.localLockedUntil && c.localLockedUntil > new Date()) return deny("Bloqueado temporariamente. Aguarde 15 minutos ou use papel.", 429);
-    if (!!template !== !!entregaId) return deny("Cadastro facial ou modalidade de entrega divergente. Atualize a página.");
-    if (!accept || !version) return deny("Confirme o termo de aceite antes de continuar.");
+    if (c.localLockedUntil && c.localLockedUntil > new Date())
+      return deny(
+        "Bloqueado temporariamente. Aguarde 15 minutos ou use papel.",
+        429,
+      );
+    if (!!template !== !!entregaId)
+      return deny(
+        "Cadastro facial ou modalidade de entrega divergente. Atualize a página.",
+      );
+    if (!accept || !version)
+      return deny("Confirme o termo de aceite antes de continuar.");
     const binding = hash(
       JSON.stringify([log, version, review, c.nome, c.matricula, template]),
     );
@@ -136,13 +149,30 @@ export async function POST(req: Request) {
           },
           include: { empresa: true, itens: { include: { item: true } } },
         });
-        if (!e) return deny("Entrega indisponível ou já assinada. Atualize a ficha.");
-        if (!validCnpj(e.empresa.cnpj)) return deny("CNPJ da empresa ausente ou inválido. Corrija o cadastro e atualize a ficha.");
+        if (!e)
+          return deny("Entrega indisponível ou já assinada. Atualize a ficha.");
+        if (!validCnpj(e.empresa.cnpj))
+          return deny(
+            "CNPJ da empresa ausente ou inválido. Corrija o cadastro e atualize a ficha.",
+          );
         if (!e.itens.length) return deny("Entrega sem equipamentos.");
-        if (e.itens.some(i => i.item.empresaId !== empresaId || i.quantidade < 1)) return deny("Itens da entrega inválidos.");
-        if (e.itens.some(i => !hasCA(i.item.ca))) return deny("Há EPI sem CA válido. Corrija o cadastro e atualize a ficha.");
-        if (reviewSeal(receipt(e, c, localAcceptance), operador, secret) !== review)
-          return deny("Ficha desatualizada. Recarregue a página e confira os dados novamente.");
+        if (
+          e.itens.some(
+            (i) => i.item.empresaId !== empresaId || i.quantidade < 1,
+          )
+        )
+          return deny("Itens da entrega inválidos.");
+        if (e.itens.some((i) => !hasCA(i.item.ca)))
+          return deny(
+            "Há EPI sem CA válido. Corrija o cadastro e atualize a ficha.",
+          );
+        if (
+          reviewSeal(receipt(e, c, localAcceptance), operador, secret) !==
+          review
+        )
+          return deny(
+            "Ficha desatualizada. Recarregue a página e confira os dados novamente.",
+          );
       }
       const previous = JSON.parse(c.faceChallenge || "null");
       if (previous?.local === 7 && Date.now() - previous.start < 8000)
@@ -150,8 +180,14 @@ export async function POST(req: Request) {
       const token = randomBytes(32).toString("hex"),
         tentativa = hash(token);
       const pad = await import("@/lib/local-pad.cjs");
+      if (!pad.enabled())
+        return deny("Antifraude indisponível. Use PIN ou papel.", 503);
       if (pad.enabled()) {
-        try { await pad.prepare(); } catch { return deny("Proteção antifraude indisponível. Utilize papel.", 503); }
+        try {
+          await pad.prepare();
+        } catch {
+          return deny("Proteção antifraude indisponível. Utilize papel.", 503);
+        }
       }
       const steps: Pose[] = ["center", "center", "center", "center", "center"];
       const faceChallenge = JSON.stringify({
@@ -172,8 +208,13 @@ export async function POST(req: Request) {
           data: { faceChallenge },
         });
         if (!changed.count) return deny();
-        await tx.epiAudit.create({
-          data: { ...log, evento: "LOCAL_INICIO", tentativa },
+        await audit(tx, {
+          data: {
+            ...log,
+            evento: "LOCAL_INICIO",
+            motivo: "Ciência " + version,
+            tentativa,
+          },
         });
         return reply({ steps, nonce: token });
       });
@@ -183,7 +224,9 @@ export async function POST(req: Request) {
       tentativa = hash(nonce);
     if (
       a?.local !== 7 ||
-      !Array.isArray(a.steps) || a.steps.length !== 5 || a.steps.some((step: unknown) => step !== "center") ||
+      !Array.isArray(a.steps) ||
+      a.steps.length !== 5 ||
+      a.steps.some((step: unknown) => step !== "center") ||
       a.used ||
       a.binding !== binding ||
       a.tentativa !== tentativa ||
@@ -202,12 +245,29 @@ export async function POST(req: Request) {
     });
     if (!claimed.count) return deny();
     const refuse = async (reason: string) => {
-      await prisma.$transaction(async tx => {
+      await prisma.$transaction(async (tx) => {
         await tx.$queryRaw`SELECT id FROM "Colaborador" WHERE id=${colaboradorId} AND "empresaId"=${empresaId} FOR UPDATE`;
-        const current = await tx.colaborador.findFirstOrThrow({where});
-        const failures = current.localLockedUntil && current.localLockedUntil <= new Date() ? 1 : current.localFailures + 1;
-        await tx.colaborador.updateMany({where, data:{localFailures:failures, localLockedUntil: failures >= 5 ? new Date(Date.now()+900000) : null}});
-        await tx.epiAudit.create({data:{...log, evento: failures >= 5 ? "LOCAL_BLOQUEADA" : "LOCAL_RECUSADA", tentativa}});
+        const current = await tx.colaborador.findFirstOrThrow({ where });
+        const failures =
+          current.localLockedUntil && current.localLockedUntil <= new Date()
+            ? 1
+            : current.localFailures + 1;
+        await tx.colaborador.updateMany({
+          where,
+          data: {
+            localFailures: failures,
+            localLockedUntil:
+              failures >= 5 ? new Date(Date.now() + 900000) : null,
+          },
+        });
+        await audit(tx, {
+          data: {
+            ...log,
+            motivo: reason,
+            evento: failures >= 5 ? "LOCAL_BLOQUEADA" : "LOCAL_RECUSADA",
+            tentativa,
+          },
+        });
       });
       return deny(reason + " Reinicie a tentativa ou use papel.");
     };
@@ -215,12 +275,32 @@ export async function POST(req: Request) {
       return await refuse(
         "A câmera repetiu uma imagem. Verifique se o vídeo travou.",
       );
+    const tokens = frames.map((frame) =>
+      createHash("sha256")
+        .update(empresaId)
+        .update(Buffer.from(frame, "base64"))
+        .digest("hex"),
+    );
+    if (new Set(tokens).size !== 5) return await refuse("Capturas repetidas.");
+    const fresh = await prisma.attemptBucket.createMany({
+      data: tokens
+        .sort()
+        .map((key) => ({
+          key,
+          hits: 1,
+          expires: new Date(Date.now() + 86400000),
+        })),
+      skipDuplicates: true,
+    });
+    if (fresh.count !== 5) return await refuse("Captura já utilizada.");
     const { analyze } = await import("@/lib/local-inference.cjs");
     const reference = template ? decrypt(template, key, aad) : null;
     const vectors: number[][] = [];
     const pad = await import("@/lib/local-pad.cjs");
-    if (Boolean(a.padRequired) !== pad.enabled()) return deny("Configuração alterada. Reabra a ficha.");
-    const padResults: { score: number; modelHash: string; passed: boolean }[] = [];
+    if (!pad.enabled() || Boolean(a.padRequired) !== pad.enabled())
+      return deny("Configuração alterada. Reabra a ficha.");
+    const padResults: { score: number; modelHash: string; passed: boolean }[] =
+      [];
     for (let i = 0; i < 5; i++) {
       const face = await analyze(frames[i]);
       const step = "Etapa " + (i + 1) + "/5. ";
@@ -229,6 +309,8 @@ export async function POST(req: Request) {
           step +
             "Não foi possível detectar um único rosto. Centralize o rosto e evite luz atrás de você.",
         );
+      if (face.light < 42 || face.light > 220)
+        return await refuse("Ajuste a iluminação frontal.");
       if (!matches(face.points, a.steps[i]))
         return await refuse(
           step +
@@ -241,12 +323,19 @@ export async function POST(req: Request) {
               ? "A comparação com o cadastro não foi confirmada. Confira o colaborador selecionado."
               : "A comparação com a primeira imagem falhou. Mantenha a mesma distância da câmera."),
         );
+      if (!pad.enabled())
+        return deny("Antifraude indisponível. Use PIN ou papel.", 503);
       if (pad.enabled()) {
         try {
           const result = await pad.assess(frames[i], face.box);
-          if (!result.passed) return await refuse("Captura não aprovada pela análise antifraude.");
+          if (!result.passed)
+            return await refuse(
+              "Captura não aprovada pela análise antifraude.",
+            );
           padResults.push(result);
-        } catch { return deny("Proteção antifraude indisponível. Utilize papel.", 503); }
+        } catch {
+          return deny("Proteção antifraude indisponível. Utilize papel.", 503);
+        }
       }
       vectors.push(face.vector);
     }
@@ -301,7 +390,16 @@ export async function POST(req: Request) {
         if (reviewSeal(snap, operador, secret) !== review)
           return deny("Ficha alterada. Confira novamente.");
         const assinadoEm = new Date();
+        const unidade = person.unidadeId
+          ? (
+              await tx.unidade.findFirst({
+                where: { empresaId, id: person.unidadeId },
+              })
+            )?.nome
+          : null;
         const signaturePayload = JSON.stringify({
+          ...context(req),
+          unidade,
           ...snap,
           operador,
           assinadoEm: assinadoEm.toISOString(),
@@ -310,8 +408,11 @@ export async function POST(req: Request) {
             accepted: true,
             termVersion: version,
             reviewedDigest: review,
-            channel: "LOCAL_SERVER_07",
-            liveness: padResults.length === 5 ? "experimental_pad_passed" : "not_verified",
+            channel: "LOCAL_SERVER_09",
+            liveness:
+              padResults.length === 5
+                ? "experimental_pad_passed"
+                : "not_verified",
           },
           faceAuth: {
             attempt: tentativa,
@@ -320,7 +421,17 @@ export async function POST(req: Request) {
             captureMode: "frontal_multiframe",
             match: true,
             certified: false,
-            pad: padResults.length === 5 ? { model: "MiniFASNet-V2", modelHash: padResults[0].modelHash, scores: padResults.map(r => r.score), threshold: 0.90, certified: false } : null,
+            pad:
+              padResults.length === 5
+                ? {
+                    frames: padResults,
+                    model: "MiniFASNet-V2",
+                    modelHash: padResults[0].modelHash,
+                    scores: padResults.map((r) => r.score),
+                    threshold: 0.9,
+                    certified: false,
+                  }
+                : null,
           },
         });
         await tx.entrega.update({
@@ -333,16 +444,36 @@ export async function POST(req: Request) {
             ...sealSignature(signaturePayload, secret),
           },
         });
+        await archivePdf(
+          tx,
+          signaturePayload,
+          sealSignature(signaturePayload, secret).signatureDigest,
+        );
       } else {
         const avg = vectors[0].map(
           (x, i) => (x + vectors[2][i] + vectors[4][i]) / 3,
         );
-        const others = await tx.colaborador.findMany({where:{empresaId,id:{not:colaboradorId},faceTemplate:{startsWith:"local7:"}},select:{id:true,faceTemplate:true}});
+        const others = await tx.colaborador.findMany({
+          where: {
+            empresaId,
+            id: { not: colaboradorId },
+            faceTemplate: { startsWith: "local7:" },
+          },
+          select: { id: true, faceTemplate: true },
+        });
         for (const other of others) {
-          const existing = decrypt(other.faceTemplate!, key, JSON.stringify({empresaId,colaboradorId:other.id}));
-          if ([avg,...vectors].some(v => similar(v,existing))) {
-            await tx.epiAudit.create({data:{...log,evento:"LOCAL_DUPLICIDADE",tentativa}});
-            return deny("Este rosto possivelmente já está vinculado a outro colaborador. Solicite revisão administrativa.");
+          const existing = decrypt(
+            other.faceTemplate!,
+            key,
+            JSON.stringify({ empresaId, colaboradorId: other.id }),
+          );
+          if ([avg, ...vectors].some((v) => similar(v, existing))) {
+            await audit(tx, {
+              data: { ...log, evento: "LOCAL_DUPLICIDADE", tentativa },
+            });
+            return deny(
+              "Este rosto possivelmente já está vinculado a outro colaborador. Solicite revisão administrativa.",
+            );
           }
         }
         await tx.colaborador.update({
@@ -350,20 +481,28 @@ export async function POST(req: Request) {
           data: { faceTemplate: encrypt(avg, key, aad), faceChallenge: null },
         });
       }
-      await tx.colaborador.updateMany({where,data:{localFailures:0,localLockedUntil:null}});
-      await tx.epiAudit.create({
+      await tx.colaborador.updateMany({
+        where,
+        data: { localFailures: 0, localLockedUntil: null },
+      });
+      await audit(tx, {
         data: {
           ...log,
           evento: entregaId ? "LOCAL_ASSINADA" : "LOCAL_CADASTRADA",
           tentativa,
         },
       });
-      return reply({ ok: true, verification: {
-        faceDetected: vectors.length === 5,
-        biometricMatch: Boolean(entregaId && reference && vectors.length === 5),
-        antifraud: padResults.length === 5 ? "passed" : "not_verified",
-        signatureRecorded: Boolean(entregaId),
-      } });
+      return reply({
+        ok: true,
+        verification: {
+          faceDetected: vectors.length === 5,
+          biometricMatch: Boolean(
+            entregaId && reference && vectors.length === 5,
+          ),
+          antifraud: padResults.length === 5 ? "passed" : "not_verified",
+          signatureRecorded: Boolean(entregaId),
+        },
+      });
     });
   } catch {
     return deny(

@@ -23,17 +23,40 @@ const NAV_EPI: NavItem[] = [
   { href: "/solicitacoes", label: "Entregas", icon: SolicitacoesIcon },
   { href: "/devolucoes", label: "Devoluções", icon: DevolucoesIcon },
   { href: "/relatorios", label: "Relatórios", icon: RelatoriosIcon },
+  { href: "/auditoria", label: "Auditoria", icon: RelatoriosIcon },
   { href: "/configuracoes", label: "Configurações", icon: ConfiguracoesIcon },
 ];
 
 const NAV_TREINAMENTOS: NavItem[] = [
   { href: "/treinamentos", label: "Painel", icon: PainelIcon },
-  { href: "/colaboradores?modulo=treinamentos", label: "Colaboradores", icon: ColaboradoresIcon, match: "/colaboradores" },
-  { href: "/setores?modulo=treinamentos", label: "Setores", icon: SetoresIcon, match: "/setores" },
+  {
+    href: "/colaboradores?modulo=treinamentos",
+    label: "Colaboradores",
+    icon: ColaboradoresIcon,
+    match: "/colaboradores",
+  },
+  {
+    href: "/setores?modulo=treinamentos",
+    label: "Setores",
+    icon: SetoresIcon,
+    match: "/setores",
+  },
   { href: "/treinamentos/catalogo", label: "Catálogo", icon: TreinamentosIcon },
-  { href: "/treinamentos/registrar", label: "Registrar", icon: SolicitacoesIcon },
-  { href: "/treinamentos/relatorios", label: "Relatórios", icon: RelatoriosIcon },
-  { href: "/treinamentos/configuracoes", label: "Configurações", icon: ConfiguracoesIcon },
+  {
+    href: "/treinamentos/registrar",
+    label: "Registrar",
+    icon: SolicitacoesIcon,
+  },
+  {
+    href: "/treinamentos/relatorios",
+    label: "Relatórios",
+    icon: RelatoriosIcon,
+  },
+  {
+    href: "/treinamentos/configuracoes",
+    label: "Configurações",
+    icon: ConfiguracoesIcon,
+  },
 ];
 
 /** Páginas de dados compartilhados (Colaboradores/Setores) que podem ser acessadas
@@ -42,11 +65,13 @@ const NAV_TREINAMENTOS: NavItem[] = [
 const PAGINAS_COMPARTILHADAS = ["/colaboradores", "/setores"];
 
 export function Sidebar({
+  admin,
   empresaNome,
   userName,
   userImage,
 }: {
   empresaNome: string;
+  admin?: boolean;
   userName?: string;
   userImage?: string | null;
 }) {
@@ -55,13 +80,15 @@ export function Sidebar({
   const [open, setOpen] = useState(false);
 
   const emUmaPaginaCompartilhada = PAGINAS_COMPARTILHADAS.some(
-    (p) => pathname === p || pathname.startsWith(p + "/")
+    (p) => pathname === p || pathname.startsWith(p + "/"),
   );
   const isTreinamentos =
     pathname.startsWith("/treinamentos") ||
     (emUmaPaginaCompartilhada && searchParams.get("modulo") === "treinamentos");
 
-  const NAV = isTreinamentos ? NAV_TREINAMENTOS : NAV_EPI;
+  const NAV = isTreinamentos
+    ? NAV_TREINAMENTOS
+    : NAV_EPI.filter((i) => admin || i.href !== "/auditoria");
   const moduloLabel = isTreinamentos ? "Treinamentos" : "Gestão de EPI";
 
   // Match mais específico primeiro, pra "/treinamentos" (Painel) não "vencer"
@@ -114,10 +141,18 @@ export function Sidebar({
         </div>
 
         <div className="px-5 py-4">
-          <p className="text-xs font-medium uppercase tracking-wide text-ink-300">Empresa</p>
-          <p className="mt-0.5 truncate text-sm font-semibold text-ink-800">{empresaNome}</p>
-          <p className="mt-2.5 text-xs font-medium uppercase tracking-wide text-ink-300">Módulo</p>
-          <p className="mt-0.5 truncate text-sm font-semibold text-brand-700 dark:text-brand-400">{moduloLabel}</p>
+          <p className="text-xs font-medium uppercase tracking-wide text-ink-300">
+            Empresa
+          </p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-ink-800">
+            {empresaNome}
+          </p>
+          <p className="mt-2.5 text-xs font-medium uppercase tracking-wide text-ink-300">
+            Módulo
+          </p>
+          <p className="mt-0.5 truncate text-sm font-semibold text-brand-700 dark:text-brand-400">
+            {moduloLabel}
+          </p>
           <Link
             href="/inicio"
             onClick={() => setOpen(false)}
@@ -139,7 +174,9 @@ export function Sidebar({
                 href={item.href}
                 onClick={() => setOpen(false)}
                 className={`flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition ${
-                  active ? "bg-brand-50 text-brand-700" : "text-ink-700 hover:bg-ink-100/60"
+                  active
+                    ? "bg-brand-50 text-brand-700"
+                    : "text-ink-700 hover:bg-ink-100/60"
                 }`}
               >
                 <Icon active={active} />
@@ -155,11 +192,12 @@ export function Sidebar({
               href="/configuracoes"
               onClick={() => setOpen(false)}
               className={`mb-1 flex items-center gap-3 rounded-lg px-2 py-2 text-sm transition hover:bg-ink-100/60 ${
-                pathname === "/configuracoes" ? "bg-brand-50 text-brand-700" : "text-ink-700"
+                pathname === "/configuracoes"
+                  ? "bg-brand-50 text-brand-700"
+                  : "text-ink-700"
               }`}
             >
               {userImage ? (
-                // eslint-disable-next-line @next/next/no-img-element
                 <img
                   src={userImage}
                   alt={userName}
@@ -189,7 +227,16 @@ export function Sidebar({
 
 function MenuIcon() {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M3 6h18M3 12h18M3 18h18" />
     </svg>
   );
@@ -197,7 +244,16 @@ function MenuIcon() {
 
 function CloseIcon() {
   return (
-    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="18"
+      height="18"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <path d="M18 6 6 18M6 6l12 12" />
     </svg>
   );
@@ -261,7 +317,16 @@ function SairIcon() {
 }
 function ModulosIcon() {
   return (
-    <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+    <svg
+      width="13"
+      height="13"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={2}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+    >
       <rect x="3" y="3" width="7" height="7" rx="1.5" />
       <rect x="14" y="3" width="7" height="7" rx="1.5" />
       <rect x="3" y="14" width="7" height="7" rx="1.5" />

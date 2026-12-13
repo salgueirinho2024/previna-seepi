@@ -25,13 +25,33 @@ function SubmitButton() {
   );
 }
 
-export function DiasAvisoTrocaForm({ diasAvisoTroca }: { diasAvisoTroca: number }) {
-  const [state, formAction] = useActionState<ConfiguracoesFormState, FormData>(updateConfiguracoes, {});
+export function DiasAvisoTrocaForm({
+  diasAvisoTroca,
+  cnpj,
+}: {
+  cnpj?: string | null;
+  diasAvisoTroca: number;
+}) {
+  const [state, formAction] = useActionState<ConfiguracoesFormState, FormData>(
+    updateConfiguracoes,
+    {},
+  );
 
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-3">
+      <label className="label">
+        CNPJ da empresa
+        <input
+          name="cnpj"
+          defaultValue={cnpj ?? ""}
+          className="input"
+          placeholder="00.000.000/0000-00"
+        />
+      </label>
       <div>
-        <label className="label">Avisar com quantos dias de antecedência?</label>
+        <label className="label">
+          Avisar com quantos dias de antecedência?
+        </label>
         <input
           type="number"
           name="diasAvisoTroca"
@@ -41,22 +61,30 @@ export function DiasAvisoTrocaForm({ diasAvisoTroca }: { diasAvisoTroca: number 
         />
       </div>
       <SubmitButton />
-      {state.success && <p className="text-sm font-medium text-brand-700">Salvo!</p>}
+      {state.success && (
+        <p className="text-sm font-medium text-brand-700">Salvo!</p>
+      )}
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
     </form>
   );
 }
 
-export function DiasAvisoTreinamentoForm({ diasAvisoTreinamento }: { diasAvisoTreinamento: number }) {
-  const [state, formAction] = useActionState<ConfiguracoesTreinamentoFormState, FormData>(
-    updateConfiguracoesTreinamento,
-    {}
-  );
+export function DiasAvisoTreinamentoForm({
+  diasAvisoTreinamento,
+}: {
+  diasAvisoTreinamento: number;
+}) {
+  const [state, formAction] = useActionState<
+    ConfiguracoesTreinamentoFormState,
+    FormData
+  >(updateConfiguracoesTreinamento, {});
 
   return (
     <form action={formAction} className="flex flex-wrap items-end gap-3">
       <div>
-        <label className="label">Avisar com quantos dias de antecedência?</label>
+        <label className="label">
+          Avisar com quantos dias de antecedência?
+        </label>
         <input
           type="number"
           name="diasAvisoTreinamento"
@@ -66,7 +94,9 @@ export function DiasAvisoTreinamentoForm({ diasAvisoTreinamento }: { diasAvisoTr
         />
       </div>
       <SubmitButton />
-      {state.success && <p className="text-sm font-medium text-brand-700">Salvo!</p>}
+      {state.success && (
+        <p className="text-sm font-medium text-brand-700">Salvo!</p>
+      )}
       {state.error && <p className="text-sm text-red-600">{state.error}</p>}
     </form>
   );
@@ -92,7 +122,10 @@ export function AccountForm({
 }) {
   const { update } = useSession();
   const router = useRouter();
-  const [state, formAction] = useActionState<AccountFormState, FormData>(updateAccount, {});
+  const [state, formAction] = useActionState<AccountFormState, FormData>(
+    updateAccount,
+    {},
+  );
   const [preview, setPreview] = useState<string | null | undefined>(image);
   const [removeImage, setRemoveImage] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -102,7 +135,6 @@ export function AccountForm({
       update({ name: state.name });
       router.refresh();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.success]);
 
   function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
@@ -124,7 +156,6 @@ export function AccountForm({
     <form action={formAction} className="space-y-5">
       <div className="flex items-center gap-4">
         {preview ? (
-          // eslint-disable-next-line @next/next/no-img-element
           <img
             src={preview}
             alt="Foto de perfil"
@@ -146,18 +177,31 @@ export function AccountForm({
             id="account-photo-input"
           />
           <div className="flex gap-2">
-            <label htmlFor="account-photo-input" className="btn-secondary cursor-pointer text-xs">
+            <label
+              htmlFor="account-photo-input"
+              className="btn-secondary cursor-pointer text-xs"
+            >
               Alterar foto
             </label>
             {preview && (
-              <button type="button" onClick={handleRemovePhoto} className="btn-secondary text-xs">
+              <button
+                type="button"
+                onClick={handleRemovePhoto}
+                className="btn-secondary text-xs"
+              >
                 Remover
               </button>
             )}
           </div>
-          <p className="mt-1.5 text-xs text-ink-300">PNG, JPEG ou WEBP · até 1,5MB</p>
+          <p className="mt-1.5 text-xs text-ink-300">
+            PNG, JPEG ou WEBP · até 1,5MB
+          </p>
         </div>
-        <input type="hidden" name="removeImage" value={removeImage ? "true" : "false"} />
+        <input
+          type="hidden"
+          name="removeImage"
+          value={removeImage ? "true" : "false"}
+        />
       </div>
 
       <div className="grid gap-4 sm:grid-cols-2">
@@ -167,33 +211,66 @@ export function AccountForm({
         </div>
         <div>
           <label className="label">E-mail</label>
-          <input name="email" type="email" defaultValue={email} required className="input" />
+          <input
+            name="email"
+            type="email"
+            defaultValue={email}
+            required
+            className="input"
+          />
         </div>
       </div>
 
       <div className="border-t border-ink-100 pt-5">
-        <h3 className="mb-1 text-sm font-semibold text-ink-900">Alterar senha</h3>
-        <p className="mb-3 text-xs text-ink-500">Deixe em branco se não quiser alterar sua senha.</p>
+        <h3 className="mb-1 text-sm font-semibold text-ink-900">
+          Alterar senha
+        </h3>
+        <p className="mb-3 text-xs text-ink-500">
+          Deixe em branco se não quiser alterar sua senha.
+        </p>
         <div className="grid gap-4 sm:grid-cols-3">
           <div>
             <label className="label">Senha atual</label>
-            <input name="currentPassword" type="password" className="input" placeholder="••••••••" />
+            <input
+              name="currentPassword"
+              type="password"
+              className="input"
+              placeholder="••••••••"
+            />
           </div>
           <div>
             <label className="label">Nova senha</label>
-            <input name="newPassword" type="password" className="input" placeholder="••••••••" />
+            <input
+              name="newPassword"
+              type="password"
+              className="input"
+              placeholder="••••••••"
+            />
           </div>
           <div>
             <label className="label">Confirmar nova senha</label>
-            <input name="confirmPassword" type="password" className="input" placeholder="••••••••" />
+            <input
+              name="confirmPassword"
+              type="password"
+              className="input"
+              placeholder="••••••••"
+            />
           </div>
         </div>
       </div>
 
       <div className="flex items-center gap-3">
         <AccountSubmitButton />
-        {state.success && <p className="text-sm font-medium text-brand-700 dark:text-brand-400">Salvo!</p>}
-        {state.error && <p className="text-sm text-red-600 dark:text-red-400">{state.error}</p>}
+        {state.success && (
+          <p className="text-sm font-medium text-brand-700 dark:text-brand-400">
+            Salvo!
+          </p>
+        )}
+        {state.error && (
+          <p className="text-sm text-red-600 dark:text-red-400">
+            {state.error}
+          </p>
+        )}
       </div>
     </form>
   );

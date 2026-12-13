@@ -1,10 +1,11 @@
 import type { NextAuthOptions } from "next-auth";
 import CredentialsProvider from "next-auth/providers/credentials";
+import { limit } from "./security";
 import bcrypt from "bcryptjs";
 import { prisma } from "@/lib/prisma";
 
 export const authOptions: NextAuthOptions = {
-  session: { strategy: "jwt" },
+  session: { strategy: "jwt", maxAge: 28800 },
   pages: {
     signIn: "/login",
   },
@@ -18,13 +19,22 @@ export const authOptions: NextAuthOptions = {
       async authorize(credentials) {
         if (!credentials?.email || !credentials?.password) return null;
 
+        if (
+          credentials.email.length > 254 ||
+          credentials.password.length > 256 ||
+          !(await limit("login:" + credentials.email.toLowerCase().trim(), 20))
+        )
+          return null;
         const user = await prisma.user.findUnique({
           where: { email: credentials.email.toLowerCase().trim() },
           include: { empresa: true },
         });
         if (!user) return null;
 
-        const valid = await bcrypt.compare(credentials.password, user.passwordHash);
+        const valid = await bcrypt.compare(
+          credentials.password,
+          user.passwordHash,
+        );
         if (!valid) return null;
 
         return {
@@ -58,6 +68,14 @@ export const authOptions: NextAuthOptions = {
       return token;
     },
     async session({ session, token }) {
+      if (!token.sub || typeof token.empresaId !== "string")
+        return { ...session, user: undefined } as any;
+      const active = await prisma.user.findFirst({
+        where: { id: token.sub, empresaId: token.empresaId },
+        select: { role: true },
+      });
+      if (!active) return { ...session, user: {} } as any;
+      token.role = active.role;
       if (session.user) {
         (session.user as any).id = token.sub;
         (session.user as any).name = token.name;

@@ -16,13 +16,31 @@ export default async function EditarColaboradorPage({
   const searchParams = await searchParamsPromise;
   const session = await requireSession();
   const [colaborador, unidades, setores] = await Promise.all([
-    prisma.colaborador.findFirst({ where: { id: params.id, empresaId: session.user.empresaId } }),
-    prisma.unidade.findMany({ where: { empresaId: session.user.empresaId }, orderBy: { nome: "asc" } }),
-    prisma.setor.findMany({ where: { empresaId: session.user.empresaId }, orderBy: { nome: "asc" } }),
+    prisma.colaborador.findFirst({
+      select: {
+        nome: true,
+        cpf: true,
+        cargo: true,
+        matricula: true,
+        setorId: true,
+        unidadeId: true,
+        id: true,
+      },
+      where: { id: params.id, empresaId: session.user.empresaId },
+    }),
+    prisma.unidade.findMany({
+      where: { empresaId: session.user.empresaId },
+      orderBy: { nome: "asc" },
+    }),
+    prisma.setor.findMany({
+      where: { empresaId: session.user.empresaId },
+      orderBy: { nome: "asc" },
+    }),
   ]);
   if (!colaborador) notFound();
 
-  const modulo = searchParams.modulo === "treinamentos" ? "treinamentos" : "epi";
+  const modulo =
+    searchParams.modulo === "treinamentos" ? "treinamentos" : "epi";
   const action = updateColaborador.bind(null, colaborador.id);
 
   return (

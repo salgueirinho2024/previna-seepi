@@ -321,6 +321,8 @@ model FaceioEnrollmentReceipt {
 }
 
 model EpiAudit {
+  previous String?
+  mac String?
   id BigInt @id @default(autoincrement())
   empresaId String
   colaboradorId String
@@ -360,4 +362,21 @@ model DiditAttempt {
   inicio DateTime @db.Timestamptz(3)
   fim DateTime? @db.Timestamptz(3)
   @@index([empresaId,colaboradorId,estado])
+}
+
+model LabTrial {
+ id String @id @default(uuid())
+ empresaId String
+ operador String
+ kind String
+ device String
+ result Json
+ invalid Boolean @default(false)
+ created DateTime @default(now()) @db.Timestamptz(3)
+ @@index([empresaId,created])
+}
+model AttemptBucket {
+ key String @id
+ hits Int
+ expires DateTime @db.Timestamptz(3)
 }

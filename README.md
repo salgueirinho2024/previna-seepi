@@ -1,3 +1,5 @@
+> Versão de homologação de 13/12/2026. Comece por [INICIO.md](INICIO.md). As orientações anteriores abaixo e nos demais arquivos históricos foram substituídas, especialmente as de credenciais, provedores, modelos, seed e implantação.
+
 > **Atualização de assinaturas.** Consulte [IMPLANTACAO-FACEIO.md](IMPLANTACAO-FACEIO.md) para migração, ambiente, webhook e homologação. Os relatórios anteriores do FaceID são históricos.
 
 # Previna-Se · Gestão de EPI
@@ -95,7 +97,7 @@ Isso cria todas as tabelas no Neon e insere a empresa de demonstração. Login d
 gerado pelo seed:
 
 - **E-mail:** `admin@demo.com`
-- **Senha:** `123456`
+- **Senha:** definida em SEED_PASSWORD
 
 ### 6. Rodar localmente / testar
 

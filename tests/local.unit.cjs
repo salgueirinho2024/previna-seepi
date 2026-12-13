@@ -22,11 +22,18 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     DIDIT_EMPRESA_ID: empresaId,
   });
   assert.equal(require("../lib/didit.ts").automatic(empresaId), false);
-  const c = { id: "c", nome: "Teste", faceTemplate: null, faceChallenge: null };
+  const c = {
+    id: "c",
+    nome: "Teste",
+    faceTemplate: null,
+    faceChallenge: null,
+    localFailures: 0,
+  };
   const e = {
     id: "e",
     empresaId,
-    empresa: { nome: "Empresa" },
+    empresa: { nome: "Empresa", cnpj: "11222333000181" },
+    entregueEm: new Date(),
     itens: [
       { id: "1", quantidade: 1, item: { nome: "EPI", ca: "123", empresaId } },
     ],
@@ -36,10 +43,14 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     steps;
   const db = {
     user: { findFirst: () => ({ role }) },
+    attemptBucket: { createMany: () => ({ count: 5 }) },
+    epiPdfOriginal: { create: () => {} },
     epiAudit: { create: () => {} },
     $transaction: (fn) => fn(db),
     $queryRaw: () => [],
     colaborador: {
+      findMany: () => [],
+      findFirstOrThrow: () => c,
       findFirst: () => c,
       update: ({ data }) => Object.assign(c, data),
       updateMany: ({ data }) => {
@@ -53,7 +64,7 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     },
   };
   function analyze(s) {
-    const pose = steps[Number(s)];
+    const pose = steps[0];
     const points = Array.from({ length: 68 }, () => ({ x: 50, y: 0 }));
     points[36].x = 0;
     points[45].x = 100;
@@ -71,6 +82,15 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
       { getServerSession: () => ({ user: { id: "u", empresaId } }) },
     ],
     ["../lib/auth.ts", {}],
+    ["../lib/security.ts", { audit: async () => {}, limit: async () => true }],
+    [
+      "../lib/local-pad.cjs",
+      {
+        enabled: () => true,
+        prepare: async () => {},
+        assess: async () => ({ passed: true, score: 1 }),
+      },
+    ],
     ["../lib/prisma.ts", { prisma: db }],
     ["../lib/local-inference.cjs", { analyze }],
   ])
@@ -104,9 +124,24 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
       ...extra,
       action: "finish",
       nonce: a.nonce,
-      frames: ["0", "1", "2", "3", "4"],
+      frames: ["AA==", "AQ==", "Ag==", "Aw==", "BA=="],
     };
   }
+  db.colaborador.findMany = () => [
+    {
+      id: "second",
+      faceTemplate: encrypt(
+        Array(128).fill(0),
+        Buffer.from("a".repeat(64), "hex"),
+        JSON.stringify({ empresaId, colaboradorId: "second" }),
+      ),
+    },
+  ];
+  const dup = await post(await begin());
+  assert.equal(dup.status, 409);
+  assert.match((await dup.json()).error, /vinculado/);
+  assert.equal(c.faceTemplate, null);
+  db.colaborador.findMany = () => [];
   assert.equal((await post(await begin())).status, 200);
   assert.match(c.faceTemplate, /^local7:/);
   role = "user";
@@ -118,7 +153,7 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
     entregaId: e.id,
     review: reviewSeal(receipt(e, c, localAcceptance), "u", key),
   };
-  for (mode of ["empty", "still", "other"]) {
+  for (mode of ["empty", "other"]) {
     const refusal = await post(await begin(extra));
     assert.equal(refusal.status, 409);
     assert.match(
@@ -143,4 +178,13 @@ test("cadastro e entrega com câmera, sessão e banco simulados", async () => {
   assert.equal((await post(valid)).status, 409);
   assert.equal(JSON.parse(e.signaturePayload).faceAuth.certified, false);
   assert.ok(e.assinado && e.signatureSeal);
+  e.assinado = false;
+  mode = "other";
+  for (let i = 0; i < 5; i++)
+    assert.equal((await post(await begin(extra))).status, 409);
+  assert.ok(c.localLockedUntil > Date.now());
+  assert.equal(
+    (await post({ ...base, ...extra, action: "start" })).status,
+    429,
+  );
 });

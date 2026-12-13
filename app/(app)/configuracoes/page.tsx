@@ -1,7 +1,10 @@
 import { requireSession } from "@/lib/session";
 import { prisma } from "@/lib/prisma";
 import { PageHeader } from "@/components/ui";
-import { DiasAvisoTrocaForm, AccountForm } from "@/components/ConfiguracoesForm";
+import {
+  DiasAvisoTrocaForm,
+  AccountForm,
+} from "@/components/ConfiguracoesForm";
 
 export default async function ConfiguracoesPage() {
   const session = await requireSession();
@@ -9,7 +12,7 @@ export default async function ConfiguracoesPage() {
   const [empresa, user] = await Promise.all([
     prisma.empresa.findUniqueOrThrow({
       where: { id: session.user.empresaId },
-      select: { diasAvisoTroca: true },
+      select: { cnpj: true, diasAvisoTroca: true },
     }),
     prisma.user.findUniqueOrThrow({
       where: { id: session.user.id },
@@ -19,10 +22,15 @@ export default async function ConfiguracoesPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Configurações" subtitle="Sua conta e as preferências gerais do sistema" />
+      <PageHeader
+        title="Configurações"
+        subtitle="Sua conta e as preferências gerais do sistema"
+      />
 
       <div className="card p-6">
-        <h2 className="mb-1 text-base font-semibold text-ink-900">Minha conta</h2>
+        <h2 className="mb-1 text-base font-semibold text-ink-900">
+          Minha conta
+        </h2>
         <p className="mb-5 text-sm text-ink-500">
           Atualize sua foto, nome, e-mail e senha de acesso.
         </p>
@@ -30,13 +38,18 @@ export default async function ConfiguracoesPage() {
       </div>
 
       <div className="card p-6">
-        <h2 className="mb-1 text-base font-semibold text-ink-900">Aviso de troca periódica</h2>
+        <h2 className="mb-1 text-base font-semibold text-ink-900">
+          Aviso de troca periódica
+        </h2>
         <p className="mb-4 text-sm text-ink-500">
-          O Painel avisa quando um EPI está próximo da data de troca (`próxima troca`, calculada a partir do
-          tempo de troca cadastrado em cada item). Defina com quantos dias de antecedência esse aviso deve
-          aparecer.
+          O Painel avisa quando um EPI está próximo da data de troca (`próxima
+          troca`, calculada a partir do tempo de troca cadastrado em cada item).
+          Defina com quantos dias de antecedência esse aviso deve aparecer.
         </p>
-        <DiasAvisoTrocaForm diasAvisoTroca={empresa.diasAvisoTroca} />
+        <DiasAvisoTrocaForm
+          cnpj={empresa.cnpj}
+          diasAvisoTroca={empresa.diasAvisoTroca}
+        />
       </div>
     </div>
   );

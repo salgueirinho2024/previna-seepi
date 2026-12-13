@@ -11,3 +11,14 @@ for (const file of [
     .map((s) => "model/" + s),
 ])
   fs.copyFileSync(root + file, dest + file.split("/").pop());
+// A implantação Node usa apenas CPU. Não incluir provedores opcionais de GPU.
+if (process.platform === "linux" && process.arch === "x64") {
+  for (const name of ["cuda", "tensorrt"]) {
+    fs.rmSync(
+      "node_modules/onnxruntime-node/bin/napi-v3/linux/x64/libonnxruntime_providers_" +
+        name +
+        ".so",
+      { force: true },
+    );
+  }
+}

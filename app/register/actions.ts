@@ -1,20 +1,27 @@
 "use server";
 
+import { validCnpj } from "@/lib/cnpj";
 import bcrypt from "bcryptjs";
 import { z } from "zod";
 import { prisma } from "@/lib/prisma";
 
 const schema = z.object({
   empresaNome: z.string().min(2, "Informe o nome da empresa"),
-  cnpj: z.string().optional(),
+  cnpj: z.string().refine(validCnpj, "Informe um CNPJ válido"),
   nome: z.string().min(2, "Informe seu nome"),
   email: z.string().email("E-mail inválido"),
-  password: z.string().min(6, "Mínimo de 6 caracteres"),
+  password: z
+    .string()
+    .min(12, "Mínimo de 12 caracteres")
+    .refine((s) => Buffer.byteLength(s) <= 72, "Máximo de 72 bytes"),
 });
 
 export type RegisterState = { error?: string; success?: boolean };
 
-export async function registerEmpresa(_prev: RegisterState, formData: FormData): Promise<RegisterState> {
+export async function registerEmpresa(
+  _prev: RegisterState,
+  formData: FormData,
+): Promise<RegisterState> {
   const parsed = schema.safeParse({
     empresaNome: formData.get("empresaNome"),
     cnpj: formData.get("cnpj") || undefined,
@@ -29,7 +36,9 @@ export async function registerEmpresa(_prev: RegisterState, formData: FormData):
 
   const { empresaNome, cnpj, nome, email, password } = parsed.data;
 
-  const existing = await prisma.user.findUnique({ where: { email: email.toLowerCase().trim() } });
+  const existing = await prisma.user.findUnique({
+    where: { email: email.toLowerCase().trim() },
+  });
   if (existing) {
     return { error: "Já existe uma conta com esse e-mail." };
   }
