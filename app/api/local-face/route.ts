@@ -120,7 +120,8 @@ export async function POST(req: Request) {
       });
     }
     if (c.localLockedUntil && c.localLockedUntil > new Date()) return deny("Bloqueado temporariamente. Aguarde 15 minutos ou use papel.", 429);
-    if (!!template !== !!entregaId || !accept || !version) return deny();
+    if (!!template !== !!entregaId) return deny("Cadastro facial ou modalidade de entrega divergente. Atualize a página.");
+    if (!accept || !version) return deny("Confirme o termo de aceite antes de continuar.");
     const binding = hash(
       JSON.stringify([log, version, review, c.nome, c.matricula, template]),
     );
@@ -135,20 +136,13 @@ export async function POST(req: Request) {
           },
           include: { empresa: true, itens: { include: { item: true } } },
         });
-        if (
-          !e ||
-          !validCnpj(e.empresa.cnpj) ||
-          !e.itens.length ||
-          e.itens.some(
-            (i) =>
-              !hasCA(i.item.ca) ||
-              i.item.empresaId !== empresaId ||
-              i.quantidade < 1,
-          ) ||
-          reviewSeal(receipt(e, c, localAcceptance), operador, secret) !==
-            review
-        )
-          return deny();
+        if (!e) return deny("Entrega indisponível ou já assinada. Atualize a ficha.");
+        if (!validCnpj(e.empresa.cnpj)) return deny("CNPJ da empresa ausente ou inválido. Corrija o cadastro e atualize a ficha.");
+        if (!e.itens.length) return deny("Entrega sem equipamentos.");
+        if (e.itens.some(i => i.item.empresaId !== empresaId || i.quantidade < 1)) return deny("Itens da entrega inválidos.");
+        if (e.itens.some(i => !hasCA(i.item.ca))) return deny("Há EPI sem CA válido. Corrija o cadastro e atualize a ficha.");
+        if (reviewSeal(receipt(e, c, localAcceptance), operador, secret) !== review)
+          return deny("Ficha desatualizada. Recarregue a página e confira os dados novamente.");
       }
       const previous = JSON.parse(c.faceChallenge || "null");
       if (previous?.local === 7 && Date.now() - previous.start < 8000)

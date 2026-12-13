@@ -93,6 +93,13 @@ export function LocalFace({
       if (n !== run.current) return;
       if (!navigator.mediaDevices?.getUserMedia)
         throw Error("Use HTTPS e permita o acesso à câmera.");
+      setMsg("Validando ficha e iniciando sessão…");
+      const consent = { accept: true, version: terms.version };
+      const { steps, nonce }: { steps: Pose[]; nonce: string } = await post({
+        action: "start",
+        ...consent,
+      });
+      if (n !== run.current) return;
       const media = await navigator.mediaDevices.getUserMedia({
         video: { facingMode: "user" },
         audio: false,
@@ -106,11 +113,6 @@ export function LocalFace({
       v.srcObject = media;
       await v.play();
       if (n !== run.current) return;
-      const consent = { accept: true, version: terms.version };
-      const { steps, nonce }: { steps: Pose[]; nonce: string } = await post({
-        action: "start",
-        ...consent,
-      });
       const canvas = document.createElement("canvas");
       canvas.width = canvas.height = 320;
       const ctx = canvas.getContext("2d")!,
