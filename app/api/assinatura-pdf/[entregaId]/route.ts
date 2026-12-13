@@ -13,7 +13,9 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
   const empresaId = session.user.empresaId;
   const record = await prisma.entrega.findFirst({
     where: { id: entregaId, empresaId, assinado: true },
-    select: { signaturePayload: true, signatureDigest: true, signatureSeal: true },
+    select: { colaboradorId: true, colaborador: { select: {
+      empresaId: true, cpf: true, cargo: true, setor: { select: { nome: true } }, unidade: { select: { nome: true } },
+    } }, signaturePayload: true, signatureDigest: true, signatureSeal: true },
   });
   if (!record?.signaturePayload || !record.signatureDigest ||
       !verify(record.signaturePayload, record.signatureDigest, record.signatureSeal, process.env.EPI_SIGNATURE_SECRET)) {
@@ -26,9 +28,12 @@ export async function GET(req: Request, { params }: { params: Promise<{ entregaI
   if (original.empresaId !== empresaId || original.entregaId !== entregaId) {
     return new Response("Registro não validado", { status: 404 });
   }
+  const c = record.colaborador;
+  const profile = c.empresaId === empresaId && original.colaboradorId === record.colaboradorId
+    ? { cpf: c.cpf, cargo: c.cargo, setor: c.setor?.nome, unidade: c.unidade?.nome } : {};
   const url = new URL("/validar/" + record.signatureDigest, base).toString();
   const disposition = new URL(req.url).searchParams.get("view") === "print" ? "inline" : "attachment";
-  return new Response(new Uint8Array(pdf(record.signaturePayload, record.signatureDigest, url)), {
+  return new Response(new Uint8Array(pdf(record.signaturePayload, record.signatureDigest, url, profile)), {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": disposition + '; filename="ficha-epi-assinada.pdf"',

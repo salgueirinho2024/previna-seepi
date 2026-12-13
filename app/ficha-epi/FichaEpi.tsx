@@ -52,8 +52,14 @@ export default async function FichaEpi({
 
   return (
     <div className="mx-auto max-w-4xl px-3 py-6 sm:px-6 sm:py-8 print:px-0 print:py-0">
-      <div className="mb-6 flex items-center justify-between print:hidden">
-        <Logo size={26} />
+      <div className="mb-6 flex flex-wrap gap-3 items-center justify-between print:hidden">
+        <div className="flex items-center gap-3">
+          <a className="btn-secondary inline-flex items-center gap-2" href={entrega?.solicitacaoId ? `/solicitacoes/${entrega.solicitacaoId}` : `/colaboradores/${colaborador.id}`}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M20 12H4m7-7-7 7 7 7" /></svg>
+            Voltar
+          </a>
+          <Logo size={26} />
+        </div>
         {entregaId && entrega?.signaturePayload
           ? <a className="btn-secondary" href={`/api/assinatura-pdf/${entregaId}?view=print`} target="_blank" rel="noopener noreferrer">Abrir original para imprimir</a>
           : <PrintButton />}
